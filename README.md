@@ -50,6 +50,12 @@ Sửa code sau này: **Triển khai → Quản lý triển khai → ✏️ → P
 
 Settings → Pages → Deploy from a branch → `main`, thư mục `/ (root)`. Link: `https://caobkdn.github.io/kythuat/`. Trên điện thoại, bấm “Thêm vào màn hình chính” để dùng như app.
 
+## Bản đang chạy
+
+- Google Sheet "Kỹ thuật SUG – Nhân sự & vận hành" và dự án Apps Script cùng tên (tạo riêng, nối qua `SHEET_ID`), tài khoản sugbqltn@gmail.com.
+- Triển khai web app "Phiên bản 1" ngày 07/12/2026.
+- Ca theo lịch phòng Kỹ thuật – Vận hành: Hành chính 07:30–17:30, Ca 1 07:30–17:30, Ca 2 13:30–21:30, Tối 18:00–06:00.
+
 ## Quy ước
 
 - **Ca qua đêm** (Ca 3 22:00–06:00) chấm công vào **ngày bắt đầu ca**.

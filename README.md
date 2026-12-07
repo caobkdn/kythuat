@@ -1,0 +1,67 @@
+# Kỹ thuật SUG – Quản lý nhân sự & vận hành kỹ thuật
+
+Trang web cho **trưởng ca và quản lý kỹ thuật** của SUG (Ecogarden Huế: cao tầng West Sky W1–W4 và khu thấp tầng). Cách làm giống `dangkythe`: trang web GitHub Pages + Google Apps Script + Google Sheet + Telegram, không tốn phí.
+
+Trưởng ca nhập thay cho nhân viên. Nhân viên kỹ thuật không cần tài khoản.
+
+| Mục | Làm được gì |
+|---|---|
+| 📊 Tổng quan | Phiếu quá hạn, phiếu khẩn, chấm công hôm nay, tuần tra, bảo trì quá hạn, chứng chỉ sắp hết hạn, phiếu mở theo khu và theo hệ thống |
+| 🕒 Ca trực | Xếp lịch ca (lặp tối đa 31 ngày), chấm công theo ca, sổ giao ca, nhắc tồn đọng ca trước, bảng công tháng tải về CSV |
+| 🛠 Phiếu | Tạo phiếu công việc/sự cố có ảnh, giao người, hạn tự tính theo mức độ, phân loại **Bảo hành / Bảo trì / Vận hành**, đơn vị xử lý, ảnh sau xử lý |
+| 🚶 Tuần tra | Checklist theo khu và theo cụm (phòng bơm, MPĐ, MSB, tủ báo cháy, thang máy, tầng hầm…). Số đo ngoài ngưỡng tự thành “Không đạt”, có thể tự tạo phiếu |
+| 🔧 Bảo trì | Kế hoạch theo chu kỳ, tự tính ngày đến hạn, ghi thực hiện, nhật ký, có tồn tại thì tự tạo phiếu |
+| 👷 Nhân sự | Danh sách nhân viên, chứng chỉ (an toàn điện, PCCC, làm việc trên cao…) và hạn |
+
+Telegram: báo phiếu mới, phiếu hoàn thành/chờ nhà thầu/hủy, tuần tra không đạt, tồn đọng giao ca, và **tin nhắc việc mỗi sáng** (phiếu quá hạn, bảo trì đến hạn, chứng chỉ sắp hết, ca hôm qua chưa chấm công, khu hôm qua chưa tuần tra).
+
+| Tệp | Dùng để |
+|---|---|
+| `index.html` | Trang web (đăng nhập bằng mã PIN) |
+| `apps-script/Code.gs` | Máy chủ Google Apps Script |
+| `test/` | Bài kiểm tra máy chủ: `node test/backend.test.js` |
+
+## Triển khai Apps Script (làm một lần, khoảng 15 phút)
+
+1. Dùng tài khoản Google của BQL (ví dụ sugbqltn@gmail.com). Tạo **Google Sheet mới**, đặt tên `Kỹ thuật SUG – Nhân sự & vận hành`.
+2. Tạo dự án Apps Script (mở từ Sheet: **Tiện ích mở rộng → Apps Script**, hoặc tạo riêng rồi dán ID Sheet vào biến `SHEET_ID`). Dán toàn bộ `apps-script/Code.gs`, bấm Lưu.
+3. Chọn hàm `caiDat` → **Chạy** → cấp quyền (Sheet, Drive để lưu ảnh, gọi Telegram, tạo lịch chạy hằng ngày).
+4. Mở **Nhật ký thực thi** để lấy **mã PIN Quản lý đầu tiên**.
+5. Trong Sheet:
+   - **Tài khoản**: đổi tên “Quản lý KT” thành tên thật; thêm mỗi trưởng ca một dòng (tên, PIN 6–8 số, vai trò `Trưởng ca`, đang dùng `Có`). Nghỉ việc thì đặt `Không`.
+   - **Cấu hình**: kiểm tra khu vực, giờ các ca, hạn xử lý theo mức độ, số ngày báo trước, giờ gửi nhắc việc.
+   - **Mẫu kiểm tra**: sửa ngưỡng áp lực, mức nước… theo thông số thực tế từng tòa. Cột “Áp dụng cho” ghi `Cao tầng`, `Thấp tầng`, `Tất cả` hoặc tên khu (`W1`) nếu chỉ riêng một tòa.
+   - **Kế hoạch bảo trì**: chu kỳ mẫu là **tạm tính**. Chỉnh theo HĐ bảo trì, khuyến cáo nhà sản xuất và quy trình bảo trì đã ban hành. Ghi “Lần gần nhất” nếu đã làm.
+   - **Thiết bị**: nhập từ hồ sơ bàn giao/kiểm đếm từng tòa (mã, vị trí, hãng, nhà thầu, hết bảo hành).
+6. **Triển khai → Tùy chọn triển khai mới → Ứng dụng web**: thực thi dưới tên **Tôi**, người truy cập **Bất kỳ ai**. Sao chép link `/exec`, dán thay `DAN_LINK_APPS_SCRIPT_VAO_DAY` trong `index.html`.
+7. Điền link trang web vào dòng **Link trang** ở trang tính Cấu hình.
+
+Sửa code sau này: **Triển khai → Quản lý triển khai → ✏️ → Phiên bản mới** để giữ nguyên link.
+Đổi “Giờ gửi nhắc việc hằng ngày” thì chạy lại hàm `caiNhacHangNgay`.
+
+### Telegram
+
+1. Tạo bot mới với @BotFather (`/newbot`), lấy token.
+2. Thêm bot vào nhóm kỹ thuật (nên là nhóm riêng của trưởng ca/quản lý), gõ `/start` trong nhóm.
+3. Apps Script → ⚙ Cài đặt dự án → Thuộc tính tập lệnh: thêm `TELEGRAM_TOKEN`.
+4. Chạy hàm `ketNoiTelegram`.
+
+### Bật GitHub Pages
+
+Settings → Pages → Deploy from a branch → `main`, thư mục `/ (root)`. Link: `https://caobkdn.github.io/kythuat/`. Trên điện thoại, bấm “Thêm vào màn hình chính” để dùng như app.
+
+## Quy ước
+
+- **Ca qua đêm** (Ca 3 22:00–06:00) chấm công vào **ngày bắt đầu ca**.
+- Phiếu: Mới → Đã giao → Đang xử lý → Chờ nhà thầu / vật tư → Hoàn thành / Hủy. Hoàn thành hoặc Hủy bắt buộc ghi kết quả/lý do.
+- Phân loại phiếu dùng để tách việc **bảo hành** (đẩy nhà thầu/CĐT), **bảo trì** (quỹ bảo trì/CĐT ứng trước theo quy trình) và **vận hành** (phí quản lý). Phiếu “Chưa xác định” hiện ở Tổng quan để xử lý.
+- Mã phiếu `KTyyMMdd-nnn`. Mã nhân viên tự cấp `KT001…`.
+
+## Bảo mật và dữ liệu cá nhân
+
+- Sheet chứa họ tên, điện thoại, chấm công, chứng chỉ của nhân viên → dữ liệu cá nhân. Chỉ chia sẻ Sheet cho quản lý kỹ thuật và người làm lương.
+- Mã PIN nằm trong trang tính “Tài khoản”. Khi trưởng ca nghỉ việc, đặt “Đang dùng” = `Không` ngay.
+- Đăng nhập giữ 12 giờ trên máy. Nhập sai PIN 8 lần thì khóa 15 phút.
+- Máy chủ ghi mọi ô dạng chữ (chặn chèn công thức) và ghi **Nhật ký** mọi thao tác: ai, lúc nào, đổi gì.
+- Repo để công khai được: không có dữ liệu và không có mật khẩu.
+- Bảng công từ app là **dữ liệu ghi nhận của trưởng ca**; bảng công chính thức để tính lương vẫn cần người quản lý duyệt theo quy chế của công ty.

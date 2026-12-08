@@ -1225,7 +1225,7 @@ const NL_SCHEMA = {
     phan_loai: { type: 'STRING' }, cau_hoi: { type: 'STRING' }, lua_chon: { type: 'ARRAY', items: { type: 'STRING' } },
     tra_loi: { type: 'STRING' }
   },
-  required: ['hanh_dong']
+  required: ['hanh_dong', 'ma_phieu', 'chac_chan_phieu', 'khu', 'vi_tri', 'noi_dung', 'muc', 'han', 'giao_cho', 'trang_thai', 'ket_qua', 'tra_loi']
 };
 
 /** Chạy một lần sau khi dán GEMINI_API_KEY: chọn mô hình Flash ổn định mới nhất và thử một câu. */
@@ -1240,7 +1240,10 @@ function caiAI() {
     .map(m => m.name.replace(/^models\//, ''))
     .filter(n => /^gemini-[\d.]+-flash$/.test(n));
   ten.sort((a, b) => parseFloat(b.split('-')[1]) - parseFloat(a.split('-')[1]));
-  const chon = (ten.length ? ten.slice(0, 4) : ['gemini-flash-latest']).join(',');
+  // Ưu tiên bản lite (nhanh, ít quá tải), rồi đến bản flash
+  const lite = (r.models || []).map(m => m.name.replace(/^models\//, '')).filter(n => /^gemini-[\d.]+-flash-lite$/.test(n))
+    .sort((a, b) => parseFloat(b.split('-')[1]) - parseFloat(a.split('-')[1]));
+  const chon = lite.slice(0, 1).concat(['gemini-flash-lite-latest'], ten.slice(0, 2)).join(',');
   props.setProperty('GEMINI_MODEL', chon);
   Logger.log('Các mô hình Flash ổn định: ' + ten.join(', ') + ' → dùng lần lượt ' + chon);
   const y = hieuTin('đèn hành lang tầng 5 W3 không sáng, giao Thắng, mai xong', '');
@@ -1307,6 +1310,13 @@ function hieuTin(text, tinTraLoi) {
     '- Không hiểu, hoặc thiếu thông tin quan trọng → "khong_ro" với cau_hoi ngắn và lua_chon (2–5 phương án cụ thể).',
     '- Chào hỏi, chuyện không liên quan công việc → "khong_phai_viec" với tra_loi ngắn.',
     '- tra_loi: một câu ngắn (tối đa 20 từ) tóm tắt điều bạn hiểu.',
+    '- Trường nào tin không nói thì để chuỗi rỗng "" (mảng thì []), nhưng PHẢI điền đủ mọi trường tin có nhắc tới.',
+    '',
+    'Ví dụ 1 – tin: "đèn hành lang tầng 5 W3 không sáng, giao Thắng, mai xong" →',
+    '{"hanh_dong":"tao","ma_phieu":[],"chac_chan_phieu":false,"khu":"W3","vi_tri":"Hành lang tầng 5","noi_dung":"Đèn hành lang tầng 5 không sáng","muc":"","han":"<ngày mai> 17:00","giao_cho":"Thắng","trang_thai":"","ket_qua":"","tra_loi":"Tạo việc đèn hành lang tầng 5 W3, giao Thắng, hạn mai"}',
+    'Ví dụ 2 – tin: "cổng E2 đi lại dây xong rồi" (danh sách có đúng 1 việc ở Cổng E2) →',
+    '{"hanh_dong":"cap_nhat","ma_phieu":["<mã việc Cổng E2>"],"chac_chan_phieu":true,"khu":"Thấp tầng","vi_tri":"Cổng E2","noi_dung":"","muc":"","han":"","giao_cho":"","trang_thai":"Hoàn thành","ket_qua":"Đã đi lại dây","tra_loi":"Báo xong việc đi dây cổng E2"}',
+    '',
     '- Mỗi trường thật ngắn: vi_tri tối đa 6 từ (VD: "Hành lang tầng 5", "Căn 1205", "Cổng E2"); noi_dung 1 câu tối đa 25 từ; ket_qua tối đa 30 từ. Không lặp lại, không giải thích, không ghi gì ngoài giá trị.',
     '',
     'Việc đang mở (mã | khu | vị trí | nội dung | giao | hạn | trạng thái):',

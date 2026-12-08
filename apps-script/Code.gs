@@ -903,7 +903,7 @@ function capNhatCongBo() {
       kieu.push({ loai: 'nhom', nhom: k });
       nh.forEach(r => {
         stt++;
-        bangCB.push([stt, r.ma.replace(/^KT/, ''), r.khu, r.viTri, r.noiDung, r.muc, r.han ? hienNgay(r.han.slice(0, 10)).slice(0, 5) : '',
+        bangCB.push([stt, r.ma.slice(4), r.khu, r.viTri, r.noiDung, r.muc, r.han ? hienNgay(r.han.slice(0, 10)).slice(0, 5) : '',
           tienDo(r), ttHien(r.trangThai), r.giaoCho || 'chưa giao', r.ketQua,
           String(r.capNhat).slice(0, 10) === nay ? String(r.capNhat).slice(11, 16) : hienNgay(String(r.capNhat).slice(0, 10)).slice(0, 5)]
           .map(v => typeof v === 'number' ? v : txt(v)));
@@ -928,7 +928,7 @@ function capNhatCongBo() {
     s.getRange(D0, 1, 1, nC).setValues([COTCB]).setFontWeight('bold').setBackground('#263238').setFontColor('#ffffff')
       .setVerticalAlignment('middle').setHorizontalAlignment('center');
     s.setFrozenRows(D0);
-    [32, 72, 92, 150, 330, 62, 58, 96, 100, 120, 240, 66].forEach((w, i) => s.setColumnWidth(i + 1, w));
+    [32, 72, 108, 150, 330, 62, 58, 96, 100, 120, 240, 66].forEach((w, i) => s.setColumnWidth(i + 1, w));
     if (bangCB.length) {
       const rg = s.getRange(D0 + 1, 1, bangCB.length, nC);
       rg.setValues(bangCB).setFontSize(10).setWrap(true).setVerticalAlignment('middle');
@@ -951,12 +951,12 @@ function capNhatCongBo() {
       });
       rg.setBackgrounds(nen).setFontColors(mau).setFontWeights(dam);
       rg.setBorder(true, true, true, true, false, true, '#e0e0e0', SpreadsheetApp.BorderStyle.SOLID);
-      kieu.forEach((k, i) => {
-        if (k.loai === 'nhom') s.getRange(D0 + 1 + i, 1, 1, nC).merge().setFontSize(11).setHorizontalAlignment('left');
-      });
       s.getRange(D0 + 1, 1, bangCB.length, 1).setHorizontalAlignment('center');
       s.getRange(D0 + 1, 6, bangCB.length, 3).setHorizontalAlignment('center');
       s.getRange(D0 + 1, 12, bangCB.length, 1).setHorizontalAlignment('center');
+      kieu.forEach((k, i) => {
+        if (k.loai === 'nhom') s.getRange(D0 + 1 + i, 1, 1, nC).merge().setFontSize(11).setHorizontalAlignment('left');
+      });
     }
     s.setHiddenGridlines(true);
 

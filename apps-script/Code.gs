@@ -874,32 +874,91 @@ function capNhatCongBo() {
       if (r.han < bayGio) return 'Quá hạn';
       return ngayCach(nay, r.han.slice(0, 10)) <= sap ? 'Sắp đến hạn' : 'Trong hạn';
     };
-    const ttHien = t => ({ 'Mới': 'Chưa thực hiện', 'Đã giao': 'Chưa thực hiện', 'Đang xử lý': 'Đang thực hiện' })[t] || t;
+    const ttHien = t => ({ 'Mới': 'Chưa làm', 'Đã giao': 'Chưa làm', 'Đang xử lý': 'Đang làm', 'Chờ nhà thầu / vật tư': 'Chờ NT / vật tư' })[t] || t;
     const thuTu = { 'Quá hạn': 0, 'Sắp đến hạn': 1, 'Trong hạn': 2, 'Chưa đặt hạn': 3, 'Đã xong': 4, 'Đã hủy': 5 };
-    const dong = ds.map(r => Object.assign({ cb: canhBao(r) }, r))
-      .sort((a, b) => thuTu[a.cb] - thuTu[b.cb] || (a.han < b.han ? -1 : 1))
-      .map((r, i) => [i + 1, r.ma, /^W\d|^Cao tầng/i.test(r.khu) ? 'Cao tầng' : 'Thấp tầng', r.khu + (r.viTri ? ' – ' + r.viTri : ''),
-        r.noiDung, r.muc, r.han ? hienNgay(r.han.slice(0, 10)) : '', ttHien(r.trangThai), r.cb, r.giaoCho,
-        r.ketQua, hienNgayGio(r.capNhat)].map(v => typeof v === 'number' ? v : txt(v)));
+    const NHOM = {
+      'Quá hạn': { ten: '🔴  QUÁ HẠN', nen: '#c62828', chu: '#ffffff', dong: '#fdecea' },
+      'Sắp đến hạn': { ten: '🟡  SẮP ĐẾN HẠN (≤ ' + sap + ' ngày)', nen: '#f9a825', chu: '#1f1f1f', dong: '#fff8e1' },
+      'Trong hạn': { ten: '🔵  TRONG HẠN', nen: '#1565c0', chu: '#ffffff', dong: '#ffffff' },
+      'Chưa đặt hạn': { ten: '⚪  CHƯA ĐẶT HẠN', nen: '#757575', chu: '#ffffff', dong: '#ffffff' },
+      'Đã xong': { ten: '✅  ĐÃ XONG (7 ngày gần nhất)', nen: '#2e7d32', chu: '#ffffff', dong: '#f1f8f1' },
+      'Đã hủy': { ten: '⛔  ĐÃ HỦY (7 ngày gần nhất)', nen: '#9e9e9e', chu: '#ffffff', dong: '#f5f5f5' }
+    };
+    const tienDo = r => {
+      if (r.cb === 'Đã xong') return 'Xong ' + hienNgay(String(r.xongLuc || r.capNhat).slice(0, 10)).slice(0, 5);
+      if (r.cb === 'Đã hủy' || !r.han) return '';
+      const n = ngayCach(nay, r.han.slice(0, 10));
+      return n < 0 ? 'Trễ ' + (-n) + ' ngày' : n === 0 ? 'Hạn hôm nay' : 'Còn ' + n + ' ngày';
+    };
+    const ds2 = ds.map(r => Object.assign({ cb: canhBao(r) }, r))
+      .sort((a, b) => thuTu[a.cb] - thuTu[b.cb] || (a.han < b.han ? -1 : 1) || (a.ma < b.ma ? -1 : 1));
+    const COTCB = ['#', 'Mã', 'Khu', 'Vị trí', 'Nội dung công việc', 'Mức', 'Hạn', 'Tiến độ', 'Trạng thái', 'Người làm', 'Kết quả / Ghi chú', 'Cập nhật'];
+    const nC = COTCB.length;
+    const bangCB = [], kieu = [];   // kieu: {loai:'nhom'|'dong', nhom, r}
+    let stt = 0;
+    Object.keys(NHOM).forEach(k => {
+      const nh = ds2.filter(r => r.cb === k);
+      if (!nh.length) return;
+      bangCB.push([NHOM[k].ten + '  (' + nh.length + ')'].concat(Array(nC - 1).fill('')));
+      kieu.push({ loai: 'nhom', nhom: k });
+      nh.forEach(r => {
+        stt++;
+        bangCB.push([stt, r.ma.replace(/^KT/, ''), r.khu, r.viTri, r.noiDung, r.muc, r.han ? hienNgay(r.han.slice(0, 10)).slice(0, 5) : '',
+          tienDo(r), ttHien(r.trangThai), r.giaoCho || 'chưa giao', r.ketQua,
+          String(r.capNhat).slice(0, 10) === nay ? String(r.capNhat).slice(11, 16) : hienNgay(String(r.capNhat).slice(0, 10)).slice(0, 5)]
+          .map(v => typeof v === 'number' ? v : txt(v)));
+        kieu.push({ loai: 'dong', nhom: k, r: r });
+      });
+    });
 
     let s = ss.getSheetByName('CongViecTonDong') || ss.insertSheet('CongViecTonDong');
+    s.getRange(1, 1, s.getMaxRows(), s.getMaxColumns()).breakApart();
     s.clear();
     const mo = ds.filter(r => TT_MO.indexOf(r.trangThai) >= 0);
-    const quaHan = dong.filter(d => d[8] === "'Quá hạn").length;
-    s.getRange(1, 1, 3, 1).setValues([['BẢNG THEO DÕI CÔNG VIỆC TỒN ĐỌNG – PHÒNG KỸ THUẬT SUG'],
-      [txt('Cập nhật tự động: ' + hienNgayGio(bayGio) + ' | Phân khu: Thấp tầng & Cao tầng | Nguồn: app Kỹ thuật SUG / nhóm Telegram')],
-      [txt(mo.length + ' việc đang mở · ' + quaHan + ' quá hạn · hiện cả việc xong/hủy trong 7 ngày gần nhất')]]);
-    s.getRange(5, 1, 1, COT_CB.length).setValues([COT_CB]).setFontWeight('bold').setBackground('#e6f0ea');
-    if (dong.length) s.getRange(6, 1, dong.length, COT_CB.length).setValues(dong);
-    s.getRange(1, 1).setFontWeight('bold').setFontSize(14);
-    s.setFrozenRows(5);
-    [40, 105, 80, 190, 330, 75, 95, 115, 100, 120, 260, 115].forEach((w, i) => s.setColumnWidth(i + 1, w));
-    s.getRange(5, 1, Math.max(dong.length, 1) + 1, COT_CB.length).setWrap(true).setVerticalAlignment('top');
-    // tô màu cảnh báo
-    if (dong.length) {
-      const mau = { "'Quá hạn": '#fbeae8', "'Sắp đến hạn": '#fdf3e1', "'Đã xong": '#e3f4ea' };
-      s.getRange(6, 9, dong.length, 1).setBackgrounds(dong.map(d => [mau[d[8]] || '#ffffff']));
+    const quaHan = ds2.filter(r => r.cb === 'Quá hạn').length;
+    const demNhom = k => ds2.filter(r => r.cb === k).length;
+    const D0 = 5;   // dòng tiêu đề cột
+    s.getRange(1, 1, 3, 1).setValues([['CÔNG VIỆC TỒN ĐỌNG – PHÒNG KỸ THUẬT SUG'],
+      [txt('🔴 Quá hạn: ' + demNhom('Quá hạn') + '     🟡 Sắp đến hạn: ' + demNhom('Sắp đến hạn') + '     🔵 Trong hạn: ' + (demNhom('Trong hạn') + demNhom('Chưa đặt hạn')) +
+        '     ✅ Xong 7 ngày: ' + demNhom('Đã xong') + '     ·  Tổng đang mở: ' + mo.length)],
+      [txt('Cập nhật tự động ' + hienNgayGio(bayGio) + '  ·  Nguồn: app Kỹ thuật SUG / nhóm Telegram "Eco Phòng Kỹ Thuật"')]]);
+    s.getRange(1, 1).setFontWeight('bold').setFontSize(15).setFontColor('#1d6b4f');
+    s.getRange(2, 1).setFontWeight('bold').setFontSize(11);
+    s.getRange(3, 1).setFontColor('#757575').setFontSize(9);
+    s.getRange(D0, 1, 1, nC).setValues([COTCB]).setFontWeight('bold').setBackground('#263238').setFontColor('#ffffff')
+      .setVerticalAlignment('middle').setHorizontalAlignment('center');
+    s.setFrozenRows(D0);
+    [32, 72, 92, 150, 330, 62, 58, 96, 100, 120, 240, 66].forEach((w, i) => s.setColumnWidth(i + 1, w));
+    if (bangCB.length) {
+      const rg = s.getRange(D0 + 1, 1, bangCB.length, nC);
+      rg.setValues(bangCB).setFontSize(10).setWrap(true).setVerticalAlignment('middle');
+      const nen = [], mau = [], dam = [];
+      kieu.forEach(k => {
+        const nh = NHOM[k.nhom];
+        if (k.loai === 'nhom') { nen.push(Array(nC).fill(nh.nen)); mau.push(Array(nC).fill(nh.chu)); dam.push(Array(nC).fill('bold')); return; }
+        const r = k.r;
+        nen.push(Array(nC).fill(nh.dong));
+        const m = Array(nC).fill('#212121'), d = Array(nC).fill('normal');
+        m[0] = '#9e9e9e'; m[1] = '#616161'; m[11] = '#9e9e9e';
+        if (r.muc === 'Khẩn') { m[5] = '#c62828'; d[5] = 'bold'; } else if (r.muc === 'Cao') { m[5] = '#e65100'; d[5] = 'bold'; } else m[5] = '#757575';
+        if (k.nhom === 'Quá hạn') { m[7] = '#c62828'; d[7] = 'bold'; } else if (k.nhom === 'Sắp đến hạn') { m[7] = '#e65100'; d[7] = 'bold'; }
+        else if (k.nhom === 'Đã xong') m[7] = '#2e7d32';
+        if (!r.giaoCho && TT_MO.indexOf(r.trangThai) >= 0) { m[9] = '#c62828'; } else d[9] = 'bold';
+        if (r.trangThai === 'Đang xử lý') m[8] = '#1565c0'; else if (r.trangThai === 'Chờ nhà thầu / vật tư') m[8] = '#6a1b9a';
+        if (k.nhom === 'Đã xong' || k.nhom === 'Đã hủy') { m[4] = '#616161'; }
+        d[4] = k.nhom === 'Đã xong' || k.nhom === 'Đã hủy' ? 'normal' : 'bold';
+        mau.push(m); dam.push(d);
+      });
+      rg.setBackgrounds(nen).setFontColors(mau).setFontWeights(dam);
+      rg.setBorder(true, true, true, true, false, true, '#e0e0e0', SpreadsheetApp.BorderStyle.SOLID);
+      kieu.forEach((k, i) => {
+        if (k.loai === 'nhom') s.getRange(D0 + 1 + i, 1, 1, nC).merge().setFontSize(11).setHorizontalAlignment('left');
+      });
+      s.getRange(D0 + 1, 1, bangCB.length, 1).setHorizontalAlignment('center');
+      s.getRange(D0 + 1, 6, bangCB.length, 3).setHorizontalAlignment('center');
+      s.getRange(D0 + 1, 12, bangCB.length, 1).setHorizontalAlignment('center');
     }
+    s.setHiddenGridlines(true);
 
     let t = ss.getSheetByName('TongHop') || ss.insertSheet('TongHop');
     t.clear();

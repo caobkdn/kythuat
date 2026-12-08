@@ -122,9 +122,10 @@ t('bảng công bố: tạo sheet, ghi việc mở + việc xong 7 ngày, có c�
   env.taoBangCongBo();
   const s = env._cb['CongViecTonDong'];
   const dong = s.rows.slice(5);
-  assert.strictEqual(dong.length, 3);
-  assert(dong.some(d => d[8] === 'Đã xong'));
-  assert.strictEqual(s.rows[4][1], 'Mã phiếu');
+  assert.strictEqual(dong.filter(d => typeof d[0] === 'number').length, 3);   // 3 việc
+  assert(dong.some(d => /ĐÃ XONG/.test(d[0])));                             // có dòng nhóm
+  assert(dong.some(d => /^Xong /.test(d[7])));
+  assert.strictEqual(s.rows[4][1], 'Mã');
   const th = env._cb['TongHop'].rows;
   assert(th.some(r => r[0] === 'Tổng cộng' && r[1] === 2), JSON.stringify(th));
 });

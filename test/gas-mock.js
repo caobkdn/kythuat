@@ -17,6 +17,8 @@ class Sheet {
   deleteRow(r) { this.rows.splice(r - 1, 1); }
   clear() { this.rows = []; }
   setColumnWidth() { return this; }
+  getMaxColumns() { return 26; }
+  setHiddenGridlines() { return this; }
   getRange(a, b, c, d) {
     if (typeof a === 'string') return new Range(this, 1, 1, 1000, 2);
     return new Range(this, a, b, c || 1, d || 1);
@@ -39,7 +41,7 @@ class Range {
   setValues(vs) { vs.forEach((row, i) => row.forEach((v, j) => this._set(this.r + i, this.c + j, v))); return this; }
   setValue(v) { this._set(this.r, this.c, v); return this; }
   _set(r, c, v) { while (this.s.rows.length < r) this.s.rows.push([]); this.s.rows[r - 1][c - 1] = cellIn(v); }
-  setFontWeight() { return this; } setBackground() { return this; } setFontSize() { return this; } setWrap() { return this; } setVerticalAlignment() { return this; } setBackgrounds() { return this; } setNumberFormat() { return this; } setDataValidation() { return this; }
+  setFontWeight() { return this; } setFontColor() { return this; } setFontColors() { return this; } setFontWeights() { return this; } setHorizontalAlignment() { return this; } setBorder() { return this; } merge() { return this; } breakApart() { return this; } setBackground() { return this; } setFontSize() { return this; } setWrap() { return this; } setVerticalAlignment() { return this; } setBackgrounds() { return this; } setNumberFormat() { return this; } setDataValidation() { return this; }
   createTextFinder(t) {
     const self = this;
     const f = { matchEntireCell() { return f; }, matchCase() { return f; },
@@ -61,7 +63,7 @@ function makeEnv() {
   const pad = n => ('0' + n).slice(-2);
   const RealDate = Date;
   const env = {
-    SpreadsheetApp: { getActive: () => ss, openById: id => (id === 'CB1' ? ss2 : ss), create: () => ss2,
+    SpreadsheetApp: { BorderStyle: { SOLID: 'solid' }, getActive: () => ss, openById: id => (id === 'CB1' ? ss2 : ss), create: () => ss2,
       newDataValidation: () => ({ requireValueInList() { return this; }, setAllowInvalid() { return this; }, build() { return {}; } }) },
     ScriptApp: { getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: () => { const b = { timeBased: () => b, everyDays: () => b, atHour: () => b, inTimezone: () => b, create: () => { env._triggers++; } }; return b; } },
     CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },

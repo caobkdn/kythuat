@@ -73,6 +73,7 @@ function makeEnv() {
         return f.replace('yyyy', x.getUTCFullYear()).replace('MM', pad(x.getUTCMonth() + 1)).replace('dd', pad(x.getUTCDate()))
           .replace('HH', pad(x.getUTCHours())).replace('mm', pad(x.getUTCMinutes()));
       },
+      sleep: () => {},
       getUuid: () => 'abcdef12-3456-7890-' + (++env._uuid),
       base64Decode: s => Buffer.from(s, 'base64'),
       newBlob: (bytes, type, name) => ({ bytes, type, name })

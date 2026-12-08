@@ -1243,7 +1243,7 @@ function caiAI() {
   // Ưu tiên bản lite (nhanh, ít quá tải), rồi đến bản flash
   const lite = (r.models || []).map(m => m.name.replace(/^models\//, '')).filter(n => /^gemini-[\d.]+-flash-lite$/.test(n))
     .sort((a, b) => parseFloat(b.split('-')[1]) - parseFloat(a.split('-')[1]));
-  const chon = lite.slice(0, 1).concat(['gemini-flash-lite-latest'], ten.slice(0, 2)).join(',');
+  const chon = lite.slice(0, 2).concat(['gemini-flash-lite-latest'], ten.slice(0, 3)).join(',');
   props.setProperty('GEMINI_MODEL', chon);
   Logger.log('Các mô hình Flash ổn định: ' + ten.join(', ') + ' → dùng lần lượt ' + chon);
   const y = hieuTin('đèn hành lang tầng 5 W3 không sáng, giao Thắng, mai xong', '');
@@ -1327,15 +1327,17 @@ function hieuTin(text, tinTraLoi) {
   ].join('\n');
   // Thử lần lượt các mô hình: mô hình mới nhất hay bị quá tải (503) hoặc hết lượt (429)
   let j = null, loiCuoi = null;
-  for (let i = 0; i < models.length && !j; i++) {
-    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(models[i]) + ':generateContent', {
+  const luot = models.concat(models);   // 2 vòng, nghỉ 2 giây giữa hai vòng
+  for (let i = 0; i < luot.length && !j; i++) {
+    if (i === models.length) Utilities.sleep(2000);
+    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(luot[i]) + ':generateContent', {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
       payload: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: { temperature: 0.1, maxOutputTokens: 1024, responseMimeType: 'application/json', responseSchema: NL_SCHEMA } })
     });
     let r;
     try { r = JSON.parse(res.getContentText()); } catch (err) { loiCuoi = { status: 'không đọc được' }; continue; }
-    if (r.error) { loiCuoi = r.error; Logger.log('Gemini ' + models[i] + ' lỗi: ' + JSON.stringify(r.error)); continue; }
+    if (r.error) { loiCuoi = r.error; Logger.log('Gemini ' + luot[i] + ' lỗi: ' + (r.error.status || r.error.code)); continue; }
     j = r;
   }
   if (!j) loi('AI đang bận (' + ((loiCuoi && (loiCuoi.status || loiCuoi.code)) || 'lỗi') + '). Thử lại sau ít phút hoặc dùng lệnh /lenh.');

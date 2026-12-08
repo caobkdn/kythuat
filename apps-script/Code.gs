@@ -1306,7 +1306,8 @@ function hieuTin(text, tinTraLoi) {
     '- Hỏi danh sách việc, việc tồn, việc quá hạn → "xem_ds" (khu nếu có). Hỏi chi tiết một việc → "xem_phieu".',
     '- Không hiểu, hoặc thiếu thông tin quan trọng → "khong_ro" với cau_hoi ngắn và lua_chon (2–5 phương án cụ thể).',
     '- Chào hỏi, chuyện không liên quan công việc → "khong_phai_viec" với tra_loi ngắn.',
-    '- tra_loi: một câu ngắn tóm tắt điều bạn hiểu.',
+    '- tra_loi: một câu ngắn (tối đa 20 từ) tóm tắt điều bạn hiểu.',
+    '- Mỗi trường thật ngắn: vi_tri tối đa 6 từ (VD: "Hành lang tầng 5", "Căn 1205", "Cổng E2"); noi_dung 1 câu tối đa 25 từ; ket_qua tối đa 30 từ. Không lặp lại, không giải thích, không ghi gì ngoài giá trị.',
     '',
     'Việc đang mở (mã | khu | vị trí | nội dung | giao | hạn | trạng thái):',
     mo.join('\n') || '(không có)',
@@ -1320,7 +1321,7 @@ function hieuTin(text, tinTraLoi) {
     const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(models[i]) + ':generateContent', {
       method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
       payload: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.1, responseMimeType: 'application/json', responseSchema: NL_SCHEMA } })
+        generationConfig: { temperature: 0.1, maxOutputTokens: 1024, responseMimeType: 'application/json', responseSchema: NL_SCHEMA } })
     });
     let r;
     try { r = JSON.parse(res.getContentText()); } catch (err) { loiCuoi = { status: 'không đọc được' }; continue; }
@@ -1329,7 +1330,14 @@ function hieuTin(text, tinTraLoi) {
   }
   if (!j) loi('AI đang bận (' + ((loiCuoi && (loiCuoi.status || loiCuoi.code)) || 'lỗi') + '). Thử lại sau ít phút hoặc dùng lệnh /lenh.');
   const txt = (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.map(p => p.text || '').join('');
-  try { return JSON.parse(txt); } catch (err) { loi('AI trả lời không đúng dạng. Thử nhắn rõ hơn hoặc dùng lệnh /hd.'); }
+  let y;
+  try { y = JSON.parse(txt); } catch (err) { loi('AI trả lời không đúng dạng. Thử nhắn rõ hơn hoặc dùng lệnh /lenh.'); }
+  // chặn trường dài bất thường (mô hình đôi khi viết lan man)
+  const cat = (v, n) => { v = String(v || '').trim(); if (v.length <= n) return v; const c = v.slice(0, n); const i = Math.max(c.lastIndexOf('.'), c.lastIndexOf(',')); return (i > n / 2 ? c.slice(0, i) : c).trim(); };
+  ['vi_tri', 'giao_cho', 'muc', 'trang_thai', 'phan_loai', 'khu'].forEach(k => { if (y[k]) y[k] = cat(y[k], 60); });
+  ['noi_dung', 'ket_qua', 'cau_hoi', 'tra_loi'].forEach(k => { if (y[k]) y[k] = cat(y[k], 300); });
+  if (y.han && !chuanNgayGio(y.han)) y.han = '';
+  return y;
 }
 
 /** Thực hiện ý định; trả {text, nut}. Thiếu thông tin thì hỏi lại bằng nút. */

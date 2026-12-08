@@ -893,6 +893,8 @@ function capNhatCongBo() {
     if (dong.length) s.getRange(6, 1, dong.length, COT_CB.length).setValues(dong);
     s.getRange(1, 1).setFontWeight('bold').setFontSize(14);
     s.setFrozenRows(5);
+    [40, 105, 80, 190, 330, 75, 95, 115, 100, 120, 260, 115].forEach((w, i) => s.setColumnWidth(i + 1, w));
+    s.getRange(5, 1, Math.max(dong.length, 1) + 1, COT_CB.length).setWrap(true).setVerticalAlignment('top');
     // tô màu cảnh báo
     if (dong.length) {
       const mau = { "'Quá hạn": '#fbeae8', "'Sắp đến hạn": '#fdf3e1', "'Đã xong": '#e3f4ea' };
@@ -916,6 +918,7 @@ function capNhatCongBo() {
     ['Quá hạn', 'Sắp đến hạn', 'Trong hạn', 'Chưa đặt hạn', 'Đã xong'].forEach(c => bang.push([c, cbAll.filter(x => x === c).length, '', '']));
     t.getRange(1, 1, bang.length, 4).setValues(bang);
     t.getRange(1, 1).setFontWeight('bold').setFontSize(14);
+    t.setColumnWidth(1, 200);
     [4, 10, 15].forEach(r => t.getRange(r, 1, 1, 4).setFontWeight('bold').setBackground('#e6f0ea'));
   } catch (err) { Logger.log('Công bố lỗi: ' + err); }
 }

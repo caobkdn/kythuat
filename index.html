@@ -180,6 +180,7 @@ function vaoApp(){
   $('tabs').innerHTML = TABS.map(t => `<button data-t="${t[0]}" onclick="chuyen('${t[0]}')"><span class="ic">${t[1]}</span>${t[2]}<span class="dot hide" id="dot_${t[0]}"></span></button>`).join('');
   const q = new URLSearchParams(location.search);
   if (q.get('phieu')) { chuyen('pv'); setTimeout(() => moPhieu(q.get('phieu')), 300); }
+  else if (q.has('tao')) { chuyen('pv'); setTimeout(moTaoPhieu, 300); }
   else chuyen(q.get('tab') || 'tq');
 }
 function chuyen(t){

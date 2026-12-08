@@ -465,7 +465,7 @@ function capNhatPhieu(ma, btn){
 
 /* ======================= TUẦN TRA ======================= */
 function mauChoKhu(khu){
-  const cao = /^W\d/i.test(khu);
+  const cao = /^W\d|^Cao tầng/i.test(khu);
   return B.mau.filter(m => m.apDung === khu || (cao && m.apDung === 'Cao tầng') || (!cao && m.apDung === 'Thấp tầng') || m.apDung === 'Tất cả');
 }
 function veTT(){

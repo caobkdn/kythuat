@@ -46,6 +46,18 @@ Sửa code sau này: **Triển khai → Quản lý triển khai → ✏️ → P
 3. Apps Script → ⚙ Cài đặt dự án → Thuộc tính tập lệnh: thêm `TELEGRAM_TOKEN`.
 4. Chạy hàm `ketNoiTelegram`.
 
+### Cập nhật công việc bằng tin nhắn Telegram
+
+Telegram → trạm Cloudflare Worker `kythuat-telegram` (`worker/worker.js`, không lưu gì) → Apps Script hàm `telegram`. Apps Script kiểm khóa `TELEGRAM_WEBHOOK_SECRET`, chỉ nhận tin từ nhóm `TELEGRAM_CHAT_ID` (hoặc nhắn riêng với bot).
+
+- Quyền: trang tính **Telegram**. Ai nhắn bot lần đầu được ghi vào đây với quyền "Chờ duyệt". Người đầu tiên (khi chưa có Quản lý) thành **Quản lý**. Quản lý duyệt bằng `/duyet ID họ tên`, khóa bằng `/khoa ID`.
+- Lệnh: gõ `/hd` trong nhóm. Chính: `/viec khu | vị trí | nội dung | mức | hạn | giao`, `/xong mã kết quả`, `/dang`, `/cho`, `/giao`, `/han`, `/muc`, `/loai`, `/huy`, `/ds`, `/xem`, `/toi`. Trả lời vào tin có mã phiếu thì không cần ghi mã. Gửi ảnh kèm lệnh thì ảnh được lưu vào phiếu.
+- Cài: dán `worker/worker.js` vào Worker mới trên Cloudflare → đặt thuộc tính `WEBHOOK_URL` = link Worker → chạy `datWebhook`.
+
+### Bảng tồn đọng công bố web
+
+Hàm `taoBangCongBo` tạo một Google Sheet riêng (chỉ có nội dung công việc, không có dữ liệu cá nhân) và lưu ID vào `CONG_BO_ID`. Sheet tự ghi lại mỗi khi phiếu thay đổi và mỗi sáng 7h (trang CongViecTonDong + TongHop). Công bố lên web bằng tay: Tệp → Chia sẻ → Công bố lên web. Ghi link công bố vào thuộc tính `CONG_BO_LINK` để lệnh `/ds` kèm link.
+
 ### Bật GitHub Pages
 
 Settings → Pages → Deploy from a branch → `main`, thư mục `/ (root)`. Link: `https://caobkdn.github.io/kythuat/`. Trên điện thoại, bấm “Thêm vào màn hình chính” để dùng như app.

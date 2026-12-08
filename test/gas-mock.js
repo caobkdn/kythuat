@@ -15,6 +15,7 @@ class Sheet {
   appendRow(r) { this.rows.push(r.map(cellIn)); }
   setFrozenRows() {}
   deleteRow(r) { this.rows.splice(r - 1, 1); }
+  clear() { this.rows = []; }
   getRange(a, b, c, d) {
     if (typeof a === 'string') return new Range(this, 1, 1, 1000, 2);
     return new Range(this, a, b, c || 1, d || 1);
@@ -37,7 +38,7 @@ class Range {
   setValues(vs) { vs.forEach((row, i) => row.forEach((v, j) => this._set(this.r + i, this.c + j, v))); return this; }
   setValue(v) { this._set(this.r, this.c, v); return this; }
   _set(r, c, v) { while (this.s.rows.length < r) this.s.rows.push([]); this.s.rows[r - 1][c - 1] = cellIn(v); }
-  setFontWeight() { return this; } setBackground() { return this; } setNumberFormat() { return this; } setDataValidation() { return this; }
+  setFontWeight() { return this; } setBackground() { return this; } setFontSize() { return this; } setBackgrounds() { return this; } setNumberFormat() { return this; } setDataValidation() { return this; }
   createTextFinder(t) {
     const self = this;
     const f = { matchEntireCell() { return f; }, matchCase() { return f; },
@@ -54,10 +55,12 @@ class Range {
 function makeEnv() {
   const sheets = {}, props = {}, cache = {}, files = [], fetches = [];
   const ss = { getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = new Sheet(n)) };
+  const cb = {}; const ss2 = { getId: () => 'CB1', getSheetByName: n => cb[n] || null, insertSheet: n => (cb[n] = new Sheet(n)),
+    getSheets: () => Object.values(cb), deleteSheet: () => {} };
   const pad = n => ('0' + n).slice(-2);
   const RealDate = Date;
   const env = {
-    SpreadsheetApp: { getActive: () => ss,
+    SpreadsheetApp: { getActive: () => ss, openById: id => (id === 'CB1' ? ss2 : ss), create: () => ss2,
       newDataValidation: () => ({ requireValueInList() { return this; }, setAllowInvalid() { return this; }, build() { return {}; } }) },
     ScriptApp: { getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: () => { const b = { timeBased: () => b, everyDays: () => b, atHour: () => b, inTimezone: () => b, create: () => { env._triggers++; } }; return b; } },
     CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; } }) },
@@ -78,14 +81,16 @@ function makeEnv() {
       createFolder: () => env._folder
     },
     _folder: { getId: () => 'F1', createFile: b => { files.push(b); return { getUrl: () => 'https://drive.google.com/file/d/' + b.name }; } },
-    UrlFetchApp: { fetch: (u, o) => { fetches.push({ u, o }); return {}; } },
+    UrlFetchApp: { fetch: (u, o) => { fetches.push({ u, o });
+      const body = /getFile/.test(u) ? '{"ok":true,"result":{"file_path":"photos/a.jpg"}}' : /getMe/.test(u) ? '{"ok":true,"result":{"username":"Eco_kythuat_bot"}}' : '{"ok":true,"result":[]}';
+      return { getContentText: () => body, getBlob: () => ({ name: 'blob', setName(n) { this.name = n; return this; } }) }; } },
     ContentService: { createTextOutput: s => ({ s, setMimeType() { return this; } }), MimeType: { JSON: 'json' } },
     Logger: { log: m => env._log.push(m) }, _log: [], _triggers: 0, _uuid: 0, _now: null,
     console
   };
   vm.createContext(env);
   vm.runInContext(fs.readFileSync(__dirname + '/../apps-script/Code.gs', 'utf8'), env);
-  env._sheets = sheets; env._props = props; env._cache = cache; env._files = files; env._fetches = fetches;
+  env._sheets = sheets; env._cb = cb; env._props = props; env._cache = cache; env._files = files; env._fetches = fetches;
   return env;
 }
 module.exports = { makeEnv };

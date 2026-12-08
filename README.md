@@ -54,6 +54,14 @@ Telegram → trạm Cloudflare Worker `kythuat-telegram` (`worker/worker.js`, kh
 - Lệnh: gõ `/hd` trong nhóm. Chính: `/viec khu | vị trí | nội dung | mức | hạn | giao`, `/xong mã kết quả`, `/dang`, `/cho`, `/giao`, `/han`, `/muc`, `/loai`, `/huy`, `/ds`, `/xem`, `/toi`. Trả lời vào tin có mã phiếu thì không cần ghi mã. Gửi ảnh kèm lệnh thì ảnh được lưu vào phiếu.
 - Cài: dán `worker/worker.js` vào Worker mới trên Cloudflare → đặt thuộc tính `WEBHOOK_URL` = link Worker → chạy `datWebhook`.
 
+### Nhắn tự nhiên (AI Gemini)
+
+- Trong nhóm, bot chỉ đọc tin **bắt đầu bằng "bot"**, tin **gọi @tên bot**, hoặc tin **trả lời vào tin của bot**. Nhắn riêng với bot thì đọc mọi tin. Cần tắt chế độ riêng tư của bot (@BotFather → `/setprivacy` → Disable), rồi xóa bot khỏi nhóm và thêm lại.
+- Tin được gửi cho Gemini kèm danh sách việc đang mở, tên nhân viên và danh sách khu (không gửi số điện thoại). Gemini trả JSON ý định: tạo / cập nhật / xem / chưa rõ.
+- Hiểu rõ thì ghi luôn, kèm nút **↩️ Hoàn tác** (giữ 6 giờ). Chưa rõ khu, chưa rõ việc nào, hoặc chưa rõ ý thì hiện **nút chọn**.
+- Cài: tạo API key tại aistudio.google.com → thêm thuộc tính `GEMINI_API_KEY` → chạy `caiAI` (tự chọn mô hình Flash, lưu `GEMINI_MODEL`) → chạy `datWebhook` (để nhận cả sự kiện bấm nút).
+- Gói miễn phí của Gemini API: Google có thể dùng nội dung gửi lên để cải tiến sản phẩm. Không nhắn dữ liệu cá nhân cư dân (số điện thoại, CCCD) qua bot.
+
 ### Bảng tồn đọng công bố web
 
 Hàm `taoBangCongBo` tạo một Google Sheet riêng (chỉ có nội dung công việc, không có dữ liệu cá nhân) và lưu ID vào `CONG_BO_ID`. Sheet tự ghi lại mỗi khi phiếu thay đổi và mỗi sáng 7h (trang CongViecTonDong + TongHop). Công bố lên web bằng tay: Tệp → Chia sẻ → Công bố lên web. Ghi link công bố vào thuộc tính `CONG_BO_LINK` để lệnh `/ds` kèm link.

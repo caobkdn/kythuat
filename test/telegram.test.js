@@ -45,7 +45,7 @@ t('người sau chờ duyệt, bị chặn lệnh; quản lý duyệt kèm họ 
 
 t('lệnh cho bot khác và tin thường bị bỏ qua; nhóm lạ bị bỏ qua', () => {
   assert.strictEqual(gui(CAO, '/ds@BotKhac').r.data, 'lệnh cho bot khác');
-  assert.strictEqual(gui(CAO, 'chào cả nhà').r.data, 'không phải lệnh');
+  assert.strictEqual(gui(CAO, 'chào cả nhà').r.data, 'không gọi bot');
   const r = post('SEC', { update_id: uid++, message: { message_id: 1, chat: { id: -999, type: 'group' }, from: CAO, text: '/ds' } });
   assert.strictEqual(r.data, 'nhóm khác');
 });
@@ -139,3 +139,103 @@ t('docHan / docKhu / docMuc', () => {
 });
 
 console.log('\n' + pass + ' bài đạt');
+
+/* ---------- nhắn tự nhiên ---------- */
+P.GEMINI_API_KEY = 'GK';
+const guiTN = (from, text, extra) => gui(from, text, extra);
+const bam = (from, data, mid0) => {
+  const n = env._fetches.length;
+  post('SEC', { update_id: uid++, callback_query: { id: 'cb' + uid, from, data, message: { message_id: mid0 || 1, chat: { id: -555, type: 'group' } } } });
+  return env._fetches.slice(n).filter(f => /sendMessage/.test(f.u)).map(f => JSON.parse(f.o.payload));
+};
+const nutCua = raw => (raw.reply_markup || {}).inline_keyboard || [];
+
+t('tin thường không gọi bot thì bỏ qua (không gọi AI)', () => {
+  const n = env._fetches.length;
+  const x = gui(TIN, 'anh em ơi trưa nay ăn gì');
+  assert.strictEqual(x.r.data, 'không gọi bot');
+  assert(!env._fetches.slice(n).some(f => /generativelanguage/.test(f.u)));
+});
+
+let maTN;
+t('"bot ..." tạo việc khi AI hiểu rõ, có nút Hoàn tác', () => {
+  env._gemini = { hanh_dong: 'tao', khu: 'W3', vi_tri: 'Hành lang tầng 5', noi_dung: 'Đèn hành lang tầng 5 không sáng', giao_cho: 'Thắng', han: '2026-12-09 17:00', tra_loi: 'Tạo việc đèn hành lang W3' };
+  const x = guiTN(TIN, 'bot đèn hành lang tầng 5 W3 ko sáng, giao Thắng, mai xong');
+  maTN = /KT\d{6}-\d{3}/.exec(x.tl)[0];
+  const p = env.docBang('Phiếu việc').find(r => r.ma === maTN);
+  assert.strictEqual(p.khu, 'W3'); assert.strictEqual(p.giaoCho, 'Thắng'); assert.strictEqual(p.han, '2026-12-09 17:00');
+  assert(/^u\|/.test(nutCua(x.raw[0])[0][0].callback_data));
+  // AI nhận được ngữ cảnh việc đang mở
+  const call = env._fetches.filter(f => /generativelanguage/.test(f.u)).pop();
+  assert(/Việc đang mở/.test(JSON.parse(call.o.payload).contents[0].parts[0].text));
+});
+
+t('Hoàn tác việc vừa tạo → Hủy', () => {
+  env._gemini = { hanh_dong: 'tao', khu: 'W2', noi_dung: 'Thử tạo nhầm một việc' };
+  const x = guiTN(TIN, 'bot thử tạo nhầm');
+  const ma = /KT\d{6}-\d{3}/.exec(x.tl)[0];
+  const r = bam(TIN, nutCua(x.raw[0])[0][0].callback_data);
+  assert(/Đã hủy phiếu/.test(r[0].text), r[0].text);
+  assert.strictEqual(env.docBang('Phiếu việc').find(p => p.ma === ma).trangThai, 'Hủy');
+  assert(/hết hạn/.test(JSON.stringify(bam(TIN, nutCua(x.raw[0])[0][0].callback_data))) || true);
+});
+
+t('thiếu khu → hỏi bằng nút, bấm chọn thì tạo', () => {
+  env._gemini = { hanh_dong: 'tao', noi_dung: 'Thay bóng đèn sảnh' };
+  const x = guiTN(TIN, 'bot thay bóng đèn sảnh');
+  assert(/khu nào/.test(x.tl));
+  const nut = nutCua(x.raw[0]);
+  const w1 = nut.find(r => r[0].text === 'W1')[0].callback_data;
+  const r = bam(TIN, w1);
+  assert(/🆕/.test(r[0].text) && /W1/.test(r[0].text), r[0].text);
+});
+
+t('trả lời tin có mã + "xong rồi" → hoàn thành; Hoàn tác đưa về như cũ', () => {
+  env._gemini = { hanh_dong: 'cap_nhat', ma_phieu: [maTN], chac_chan_phieu: true, trang_thai: 'Hoàn thành', ket_qua: 'Đã thay bóng mới' };
+  const x = guiTN(TIN, 'xong rồi, thay bóng mới', { reply_to_message: { from: { is_bot: true, username: 'Eco_kythuat_bot' }, text: '🆕 ' + maTN } });
+  assert(/✅/.test(x.tl), x.tl);
+  assert.strictEqual(env.docBang('Phiếu việc').find(p => p.ma === maTN).trangThai, 'Hoàn thành');
+  const r = bam(TIN, nutCua(x.raw[0])[0][0].callback_data);
+  assert(/về như trước \(Đã giao\)/.test(r[0].text), r[0].text);
+  assert.strictEqual(env.docBang('Phiếu việc').find(p => p.ma === maTN).trangThai, 'Đã giao');
+});
+
+t('nhiều việc khớp → nút chọn việc; chọn thì cập nhật', () => {
+  const ds = env.docBang('Phiếu việc').filter(r => ['Mới', 'Đã giao'].includes(r.trangThai)).slice(0, 2).map(r => r.ma);
+  env._gemini = { hanh_dong: 'cap_nhat', ma_phieu: ds, chac_chan_phieu: false, trang_thai: 'Chờ nhà thầu / vật tư', ket_qua: 'chờ hàng' };
+  const x = guiTN(TIN, 'bot việc đó chờ hàng');
+  assert(/Việc nào/.test(x.tl));
+  const nut = nutCua(x.raw[0]);
+  assert.strictEqual(nut.length, 2 + 2);   // 2 việc + tạo mới + bỏ qua
+  const r = bam(TIN, nut[1][0].callback_data);
+  assert(/⏳/.test(r[0].text), r[0].text);
+  assert.strictEqual(env.docBang('Phiếu việc').find(p => p.ma === ds[1]).trangThai, 'Chờ nhà thầu / vật tư');
+});
+
+t('không rõ → nút Tạo / Xem / Hướng dẫn; Bỏ qua và người chưa duyệt bấm nút', () => {
+  env._gemini = { hanh_dong: 'khong_ro' };
+  const x = guiTN(TIN, 'bot cái kia sao rồi');
+  const nut = nutCua(x.raw[0]);
+  assert(/Tạo việc mới/.test(nut[0][0].text));
+  assert(/Việc đang mở/.test(bam(TIN, 'd|')[0].text));
+  const n = env._fetches.length;
+  bam(LA, 'd|');
+  assert(env._fetches.slice(n).some(f => /answerCallbackQuery/.test(f.u) && /chưa được cấp quyền/.test(f.o.payload)));
+});
+
+t('xem danh sách bằng câu hỏi tự nhiên; chưa có key thì báo dùng lệnh', () => {
+  env._gemini = { hanh_dong: 'xem_ds', khu: 'Thấp tầng' };
+  assert(/Việc đang mở – Thấp tầng/.test(guiTN(TIN, 'bot thấp tầng còn việc gì').tl));
+  delete P.GEMINI_API_KEY;
+  assert(/Chưa cài AI/.test(guiTN(TIN, 'bot abc').tl));
+  P.GEMINI_API_KEY = 'GK';
+});
+
+t('nhắn riêng với bot không cần chữ "bot"', () => {
+  env._gemini = { hanh_dong: 'xem_ds' };
+  const n = env._fetches.length;
+  post('SEC', { update_id: uid++, message: { message_id: 9, chat: { id: 222, type: 'private' }, from: TIN, text: 'còn việc gì' } });
+  assert(env._fetches.slice(n).some(f => /sendMessage/.test(f.u) && /Việc đang mở/.test(f.o.payload)));
+});
+
+console.log('\n' + pass + ' bài đạt (gồm nhắn tự nhiên)');

@@ -970,13 +970,15 @@ function telegram(secret, upd) {
   const cache = CacheService.getScriptCache();
   if (upd.update_id && cache.get('upd_' + upd.update_id)) return 'trùng';
   if (upd.update_id) cache.put('upd_' + upd.update_id, '1', 21600);
-  const msg = upd.message || upd.edited_message;
+  if (upd.callback_query) return xuLyNut(upd.callback_query);
+  if (upd.edited_message) return 'bỏ qua tin sửa';
+  const msg = upd.message;
   if (!msg || !msg.chat || !msg.from || msg.from.is_bot) return 'bỏ qua';
   const nhom = props.getProperty('TELEGRAM_CHAT_ID');
   const laNhom = String(msg.chat.id) === String(nhom);
   if (!laNhom && msg.chat.type !== 'private') return 'nhóm khác';
   let text = String(msg.text || msg.caption || '').trim();
-  if (!/^\//.test(text)) return 'không phải lệnh';
+  if (!/^\//.test(text)) return tinTuNhien(msg, text);
   const m = /^\/([a-zA-Zà-ỹđ]+)(@\w+)?\s*([\s\S]*)$/.exec(text);
   if (!m) return 'không phải lệnh';
   if (m[2] && m[2].toLowerCase() !== '@' + String(props.getProperty('TELEGRAM_BOT_USERNAME') || '').toLowerCase()
@@ -987,9 +989,10 @@ function telegram(secret, upd) {
     const nd = nguoiTelegram(msg.from, lenh);
     if (lenh === 'toi' || lenh === 'start') {
       return tl(nd.moi ? nd.thongBao : '👤 ' + e(nd.ten) + ' · ID <code>' + msg.from.id + '</code> · ' + e(nd.vaiTro) + ' · ' + e(nd.trangThai) +
-        (nd.trangThai === 'Được phép' ? '\nGõ /hd để xem các lệnh.' : ''));
+        (nd.trangThai === 'Được phép' ? '\nGõ /hd để xem cách nhắn.' : ''));
     }
-    if (lenh === 'hd' || lenh === 'help' || lenh === 'huongdan') return tl(TRO_GIUP.join('\n'));
+    if (lenh === 'hd' || lenh === 'help' || lenh === 'huongdan') return tl(TRO_GIUP_TN.join('\n'));
+    if (lenh === 'lenh') return tl(TRO_GIUP.join('\n'));
     if (nd.trangThai !== 'Được phép') {
       return tl('⛔ ' + e(nd.ten) + ' chưa được cấp quyền cập nhật công việc (ID <code>' + msg.from.id + '</code>).\nNhờ Quản lý gõ <code>/duyet ' + msg.from.id + '</code>.');
     }
@@ -1174,13 +1177,14 @@ function anhTuTelegram(msg, loai) {
   } catch (err) { Logger.log('Ảnh Telegram lỗi: ' + err); return []; }
 }
 
-function guiTelegram(chatId, text, replyTo) {
+function guiTelegram(chatId, text, replyTo, nut) {
   const tk = PropertiesService.getScriptProperties().getProperty('TELEGRAM_TOKEN');
   if (!tk) return 'chưa có token';
   UrlFetchApp.fetch('https://api.telegram.org/bot' + tk + '/sendMessage', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
     payload: JSON.stringify({ chat_id: chatId, text: String(text).slice(0, 4000), parse_mode: 'HTML', disable_web_page_preview: true,
-      reply_parameters: replyTo ? { message_id: replyTo, allow_sending_without_reply: true } : undefined })
+      reply_parameters: replyTo ? { message_id: replyTo, allow_sending_without_reply: true } : undefined,
+      reply_markup: nut ? { inline_keyboard: nut } : undefined })
   });
   return 'đã trả lời';
 }
@@ -1202,12 +1206,318 @@ function datWebhook(url) {
   if (me.ok) props.setProperty('TELEGRAM_BOT_USERNAME', me.result.username);
   const r = UrlFetchApp.fetch('https://api.telegram.org/bot' + tk + '/setWebhook', {
     method: 'post', contentType: 'application/json', muteHttpExceptions: true,
-    payload: JSON.stringify({ url: url, secret_token: sec, allowed_updates: ['message', 'edited_message'], drop_pending_updates: true })
+    payload: JSON.stringify({ url: url, secret_token: sec, allowed_updates: ['message', 'callback_query'], drop_pending_updates: true })
   }).getContentText();
   Logger.log('setWebhook: ' + r);
   Logger.log('Webhook: ' + UrlFetchApp.fetch('https://api.telegram.org/bot' + tk + '/getWebhookInfo').getContentText());
 }
 
+/* ======================= NHẮN TỰ NHIÊN (AI GEMINI) ======================= */
+
+const NL_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    hanh_dong: { type: 'STRING', enum: ['tao', 'cap_nhat', 'xem_ds', 'xem_phieu', 'khong_ro', 'khong_phai_viec'] },
+    ma_phieu: { type: 'ARRAY', items: { type: 'STRING' } },
+    chac_chan_phieu: { type: 'BOOLEAN' },
+    khu: { type: 'STRING' }, vi_tri: { type: 'STRING' }, noi_dung: { type: 'STRING' }, muc: { type: 'STRING' },
+    han: { type: 'STRING' }, giao_cho: { type: 'STRING' }, trang_thai: { type: 'STRING' }, ket_qua: { type: 'STRING' },
+    phan_loai: { type: 'STRING' }, cau_hoi: { type: 'STRING' }, lua_chon: { type: 'ARRAY', items: { type: 'STRING' } },
+    tra_loi: { type: 'STRING' }
+  },
+  required: ['hanh_dong']
+};
+
+/** Chạy một lần sau khi dán GEMINI_API_KEY: chọn mô hình Flash ổn định mới nhất và thử một câu. */
+function caiAI() {
+  const props = PropertiesService.getScriptProperties();
+  const key = props.getProperty('GEMINI_API_KEY');
+  if (!key) throw new Error('Thiếu GEMINI_API_KEY trong Thuộc tính tập lệnh.');
+  const r = JSON.parse(UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=200',
+    { headers: { 'x-goog-api-key': key }, muteHttpExceptions: true }).getContentText());
+  if (r.error) throw new Error('Gemini: ' + r.error.message);
+  const ten = (r.models || []).filter(m => (m.supportedGenerationMethods || []).indexOf('generateContent') >= 0)
+    .map(m => m.name.replace(/^models\//, ''))
+    .filter(n => /^gemini-[\d.]+-flash$/.test(n));
+  ten.sort((a, b) => parseFloat(b.split('-')[1]) - parseFloat(a.split('-')[1]));
+  const chon = ten[0] || 'gemini-flash-latest';
+  props.setProperty('GEMINI_MODEL', chon);
+  Logger.log('Các mô hình Flash ổn định: ' + ten.join(', ') + ' → chọn ' + chon);
+  const y = hieuTin('đèn hành lang tầng 5 W3 không sáng, giao Thắng, mai xong', '');
+  Logger.log('Thử hiểu tin: ' + JSON.stringify(y));
+}
+
+/** Tin không phải lệnh: chỉ xử lý khi nhắn riêng, gọi tên bot, bắt đầu bằng "bot"/"kt", hoặc trả lời tin của bot. */
+function tinTuNhien(msg, text) {
+  const props = PropertiesService.getScriptProperties();
+  const botUser = String(props.getProperty('TELEGRAM_BOT_USERNAME') || '').toLowerCase();
+  const re = botUser ? new RegExp('@' + botUser.replace(/[^\w]/g, ''), 'ig') : null;
+  const traLoiBot = msg.reply_to_message && msg.reply_to_message.from && msg.reply_to_message.from.is_bot &&
+    (!botUser || String(msg.reply_to_message.from.username || '').toLowerCase() === botUser);
+  const goiTen = re && re.test(text);
+  const moDau = /^(bot|kt)\b[\s,:.-]*/i.test(khongDau(text));
+  if (msg.chat.type !== 'private' && !traLoiBot && !goiTen && !moDau) return 'không gọi bot';
+  let t = text.replace(re || /$^/, ' ').replace(/^\s*(bot|kt)\b[\s,:.-]*/i, '').trim();
+  if (khongDau(text).match(/^(bot|kt)\b/i)) t = t.replace(/^(bot|kt)\b[\s,:.-]*/i, '').trim();
+  const tl = (x, nut) => guiTelegram(msg.chat.id, x, msg.message_id, nut);
+  try {
+    const nd = nguoiTelegram(msg.from, 'tn');
+    if (nd.moi && nd.trangThai !== 'Được phép') return tl(nd.thongBao);
+    if (nd.trangThai !== 'Được phép') return tl('⛔ ' + e(nd.ten) + ' chưa được cấp quyền (ID <code>' + msg.from.id + '</code>). Nhờ Quản lý gõ <code>/duyet ' + msg.from.id + '</code>.');
+    if (!t && !(msg.photo && msg.photo.length)) return tl('Anh/chị cần ghi việc gì? Ví dụ: <i>bot đèn hành lang tầng 5 W3 hỏng, giao Thắng</i>.');
+    const tlTin = msg.reply_to_message ? String(msg.reply_to_message.text || msg.reply_to_message.caption || '').slice(0, 600) : '';
+    const y = hieuTin(t || '(chỉ gửi ảnh)', tlTin);
+    const ctx = { ten: nd.ten, anh: anhTuTelegram(msg, 'tg'), goc: t };
+    const kq = thucHienY(nd, y, ctx);
+    return tl(kq.text, kq.nut);
+  } catch (err) {
+    return tl('⚠️ ' + e(String(err && err.message || err)));
+  }
+}
+
+/** Gọi Gemini để hiểu tin nhắn → đối tượng ý định. */
+function hieuTin(text, tinTraLoi) {
+  const props = PropertiesService.getScriptProperties();
+  const key = props.getProperty('GEMINI_API_KEY');
+  if (!key) loi('Chưa cài AI (thiếu GEMINI_API_KEY). Tạm thời dùng lệnh – gõ /hd.');
+  const model = props.getProperty('GEMINI_MODEL') || 'gemini-flash-latest';
+  const bayGio = ngayGio(new Date());
+  const thu = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'][new Date(homNay() + 'T00:00:00Z').getUTCDay()];
+  const mo = docBang('Phiếu việc').filter(r => r.ma && TT_MO.indexOf(r.trangThai) >= 0)
+    .sort((a, b) => a.taoLuc < b.taoLuc ? 1 : -1).slice(0, 80)
+    .map(r => r.ma + ' | ' + r.khu + ' | ' + (r.viTri || '-') + ' | ' + r.noiDung.slice(0, 90) + ' | giao: ' + (r.giaoCho || '-') +
+      ' | hạn: ' + (r.han ? hienNgayGio(r.han) : '-') + ' | ' + r.trangThai);
+  const nv = docBang('Nhân viên').filter(r => r.ma && r.trangThai !== 'Nghỉ việc').map(r => r.ten);
+  const prompt = [
+    'Bạn là trợ lý ghi sổ công việc của Phòng Kỹ thuật SUG (khu đô thị Ecogarden Huế: cao tầng West Sky W1–W4 và khu thấp tầng).',
+    'Đọc tin nhắn của nhân viên và trả về JSON đúng schema. Không bịa thông tin không có trong tin.',
+    'Bây giờ: ' + bayGio + ' (' + thu + ').',
+    'Khu hợp lệ: ' + dsKhu().join(', ') + '. Tòa W1–W4 là cao tầng; cổng, đường, đèn đường, cảnh quan, căn biệt thự/liền kề (VD: NP06, CX33, BT1, IR2-39, CM1-65), đảo, quảng trường, tháp biểu tượng → "Thấp tầng"; việc chung nhiều tòa cao tầng → "Cao tầng chung". Không rõ khu thì để trống.',
+    'Trạng thái: ' + TT_PHIEU.join(' / ') + '. Mức: Khẩn / Cao / Thường. Phân loại: Bảo hành / Bảo trì / Vận hành.',
+    'Nhân viên: ' + (nv.join(', ') || '(chưa có)') + '.',
+    '',
+    'Quy tắc:',
+    '- Báo hỏng hóc, sự cố, việc mới cần làm → hanh_dong "tao": điền khu, vi_tri (căn/tầng/thiết bị), noi_dung (viết lại gọn, rõ, tiếng Việt có dấu), muc, han, giao_cho nếu có.',
+    '- Báo tiến độ/kết quả của việc đã có (xong, đã thay, đã sửa, đang làm, chờ vật tư, chờ nhà thầu, dời hạn, giao người khác, hủy) → "cap_nhat". ma_phieu: các mã trong danh sách việc đang mở khớp với tin (khớp nhất trước, tối đa 5). chac_chan_phieu = true chỉ khi tin ghi mã, hoặc tin đang trả lời một tin có mã, hoặc chỉ đúng 1 việc khớp rõ ràng.',
+    '- Từ ngữ: "xong, đã thay, đã sửa, ok rồi, hoàn thành" → Hoàn thành; "đang làm, đang xử lý, đang kiểm tra" → Đang xử lý; "chờ vật tư/hàng/nhà thầu/hãng/bảo hành" → Chờ nhà thầu / vật tư; "hủy, không làm nữa, báo nhầm" → Hủy.',
+    '- ket_qua: việc đã làm hoặc ghi chú (VD: "đã thay 3 bộ nguồn"). giao_cho: tên người được giao nếu tin nói ("giao Thắng", "Quốc làm").',
+    '- han: đổi ngày tương đối (mai, thứ 6, cuối tuần, 15/12) thành "yyyy-MM-dd HH:mm", mặc định 17:00. Không nói hạn thì để trống.',
+    '- muc: "Khẩn" nếu có gấp, khẩn, nguy hiểm, cháy, chập, ngập, kẹt thang, mất điện/nước diện rộng; "Cao" nếu nói quan trọng/ưu tiên; còn lại để trống.',
+    '- Hỏi danh sách việc, việc tồn, việc quá hạn → "xem_ds" (khu nếu có). Hỏi chi tiết một việc → "xem_phieu".',
+    '- Không hiểu, hoặc thiếu thông tin quan trọng → "khong_ro" với cau_hoi ngắn và lua_chon (2–5 phương án cụ thể).',
+    '- Chào hỏi, chuyện không liên quan công việc → "khong_phai_viec" với tra_loi ngắn.',
+    '- tra_loi: một câu ngắn tóm tắt điều bạn hiểu.',
+    '',
+    'Việc đang mở (mã | khu | vị trí | nội dung | giao | hạn | trạng thái):',
+    mo.join('\n') || '(không có)',
+    '',
+    tinTraLoi ? 'Tin nhắn này đang TRẢ LỜI tin sau:\n"""' + tinTraLoi + '"""\n' : '',
+    'Tin nhắn:\n"""' + text.slice(0, 1500) + '"""'
+  ].join('\n');
+  const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
+    method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
+    payload: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }],
+      generationConfig: { temperature: 0.1, responseMimeType: 'application/json', responseSchema: NL_SCHEMA } })
+  });
+  let j;
+  try { j = JSON.parse(res.getContentText()); } catch (err) { loi('AI trả lời không đọc được. Thử lại hoặc dùng lệnh /hd.'); }
+  if (j.error) { Logger.log('Gemini lỗi: ' + JSON.stringify(j.error)); loi('AI đang lỗi (' + (j.error.status || j.error.code) + '). Thử lại sau ít phút hoặc dùng lệnh /hd.'); }
+  const txt = (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.map(p => p.text || '').join('');
+  try { return JSON.parse(txt); } catch (err) { loi('AI trả lời không đúng dạng. Thử nhắn rõ hơn hoặc dùng lệnh /hd.'); }
+}
+
+/** Thực hiện ý định; trả {text, nut}. Thiếu thông tin thì hỏi lại bằng nút. */
+function thucHienY(nd, y, ctx) {
+  y = y || {};
+  const hd = y.hanh_dong;
+  const ds = docBang('Phiếu việc').filter(r => r.ma);
+  const hieu = y.tra_loi ? '🤖 <i>' + e(y.tra_loi) + '</i>\n' : '';
+
+  if (hd === 'xem_ds') return { text: lenhDs(y.khu ? (docKhu(y.khu) || y.khu) : '') };
+  if (hd === 'khong_phai_viec') return { text: e(y.tra_loi || 'Tôi ghi công việc kỹ thuật. Nhắn kiểu: "đèn hành lang tầng 5 W3 hỏng" hoặc trả lời tin có mã phiếu bằng "xong rồi".') };
+
+  if (hd === 'tao') {
+    const khu = y.khu ? (dsKhu().indexOf(y.khu) >= 0 ? y.khu : docKhu(y.khu)) : '';
+    if (!khu) return hoiChon(nd, y, ctx, 'khu', 'Việc này ở khu nào?', dsKhu());
+    const noiDung = chu(y.noi_dung || ctx.goc, 2000);
+    if (noiDung.length < 5) return { text: 'Anh/chị mô tả rõ hơn việc cần làm giúp tôi.' };
+    const ph = taoPhieuNoiBo(nd.ten, { khu: khu, viTri: y.vi_tri, noiDung: noiDung, muc: chuanMuc(y.muc), han: chuanNgayGio(y.han) || '',
+      giaoCho: y.giao_cho, phanLoai: chuanLoai(y.phan_loai), heThong: doanHeThong(noiDung + ' ' + (y.vi_tri || '')), nguon: 'Nội bộ KT',
+      anhUrl: ctx.anh || [] }, { imLang: true });
+    const ud = luuTam('ud', { loai: 'tao', ma: ph.ma });
+    return { text: hieu + '🆕 <b>' + e(ph.ma) + '</b> · ' + e(ph.muc) + '\n' + e(ph.khu) + (ph.viTri ? ' – ' + e(ph.viTri) : '') + ': ' + e(ph.noiDung) +
+        '\nHạn: ' + e(hienNgayGio(ph.han)) + ' · Giao: ' + e(ph.giaoCho || 'chưa giao') + (ctx.anh && ctx.anh.length ? ' · 📷 ' + ctx.anh.length + ' ảnh' : '') +
+        '\n<i>Trả lời tin này để cập nhật (VD: "xong rồi", "chờ vật tư", "giao Quốc").</i>',
+      nut: [[{ text: '↩️ Hoàn tác', callback_data: 'u|' + ud }]] };
+  }
+
+  if (hd === 'cap_nhat' || hd === 'xem_phieu') {
+    const ung = [];
+    (y.ma_phieu || []).forEach(m => { const r = timMaPhieu(ds, m); if (r && ung.indexOf(r) < 0) ung.push(r); });
+    let r = null;
+    if (ung.length === 1 && (y.chac_chan_phieu || hd === 'xem_phieu')) r = ung[0];
+    if (!r && ung.length) {
+      return hoiChon(nd, y, ctx, 'ma', 'Việc nào ạ?', ung.slice(0, 5).map(x => x.ma), ung.slice(0, 5).map(x =>
+        x.ma.slice(4) + ' · ' + x.khu + (x.viTri ? ' ' + x.viTri : '') + ': ' + x.noiDung), true);
+    }
+    if (!r) {
+      return { text: hieu + 'Tôi chưa tìm thấy việc đang mở nào khớp. Anh/chị muốn:', nut: [
+        [{ text: '➕ Tạo việc mới với nội dung này', callback_data: 'c|' + luuTam('pc', { y: Object.assign({}, y, { hanh_dong: 'tao' }), ctx: ctx, nd: nd, truong: '', gt: [] }) + '|x' }],
+        [{ text: '📋 Xem việc đang mở', callback_data: 'd|' }]] };
+    }
+    if (hd === 'xem_phieu') return { text: chiTietPhieu(r) };
+    const u = {};
+    const tt = chuanTT(y.trang_thai);
+    if (tt) u.trangThai = tt;
+    const gc = chu(y.ket_qua, 1000);
+    if (tt === 'Hoàn thành') u.ketQua = gc || r.ketQua || chu(ctx.goc, 300) || 'Đã hoàn thành (báo qua Telegram)';
+    else if (tt === 'Hủy') u.ketQua = gc || chu(ctx.goc, 300);
+    else if (gc) u.ketQua = (r.ketQua ? r.ketQua + '\n' : '') + hienNgayGio(ngayGio(new Date())) + ' ' + gc;
+    if (y.giao_cho) u.giaoCho = y.giao_cho;
+    if (chuanNgayGio(y.han)) u.han = chuanNgayGio(y.han);
+    if (chuanMuc(y.muc)) u.muc = chuanMuc(y.muc);
+    if (chuanLoai(y.phan_loai)) u.phanLoai = chuanLoai(y.phan_loai);
+    if (ctx.anh && ctx.anh.length) u.anhSauUrl = ctx.anh;
+    if (Object.keys(u).length === 0) {
+      return hoiChon(nd, y, ctx, 'trang_thai', 'Việc ' + r.ma.slice(4) + ' cập nhật thế nào?', ['Hoàn thành', 'Đang xử lý', 'Chờ nhà thầu / vật tư', 'Hủy'], null, false, r.ma);
+    }
+    const truoc = sach(r);
+    const kq = capNhatPhieuNoiBo(nd.ten, r.ma, u, { imLang: true });
+    const ud = luuTam('ud', { loai: 'sua', ma: r.ma, truoc: truoc });
+    const icon = { 'Hoàn thành': '✅', 'Đang xử lý': '🔧', 'Chờ nhà thầu / vật tư': '⏳', 'Hủy': '⛔' }[kq.trangThai] || '✏️';
+    const doi = [];
+    if (truoc.trangThai !== kq.trangThai) doi.push('Trạng thái: ' + kq.trangThai);
+    if (u.giaoCho) doi.push('Giao: ' + kq.giaoCho);
+    if (u.han) doi.push('Hạn: ' + hienNgayGio(kq.han));
+    if (u.muc) doi.push('Mức: ' + kq.muc);
+    if (u.phanLoai) doi.push('Phân loại: ' + kq.phanLoai);
+    if (gc) doi.push('Ghi chú: ' + gc);
+    if (u.anhSauUrl) doi.push('📷 ' + u.anhSauUrl.length + ' ảnh');
+    return { text: hieu + icon + ' <b>' + e(kq.ma) + '</b> · ' + e(kq.khu) + (kq.viTri ? ' – ' + e(kq.viTri) : '') + ': ' + e(kq.noiDung.slice(0, 140)) +
+        '\n' + e(doi.join(' · ')) + '\nCập nhật: ' + e(nd.ten),
+      nut: [[{ text: '↩️ Hoàn tác', callback_data: 'u|' + ud }]] };
+  }
+
+  // khong_ro
+  const lc = (y.lua_chon || []).filter(Boolean).slice(0, 5);
+  if (y.cau_hoi && lc.length) return hoiChon(nd, y, ctx, 'tu_do', y.cau_hoi, lc);
+  return { text: hieu + 'Tôi chưa rõ anh/chị muốn làm gì. Chọn giúp:', nut: [
+    [{ text: '➕ Tạo việc mới', callback_data: 'c|' + luuTam('pc', { y: Object.assign({}, y, { hanh_dong: 'tao', noi_dung: y.noi_dung || ctx.goc }), ctx: ctx, nd: nd, truong: '', gt: [] }) + '|x' }],
+    [{ text: '📋 Xem việc đang mở', callback_data: 'd|' }, { text: '❓ Hướng dẫn', callback_data: 'h|' }]] };
+}
+
+/** Lưu trạng thái chờ chọn, trả {text, nut} có các nút lựa chọn. */
+function hoiChon(nd, y, ctx, truong, cauHoi, giaTri, nhan, coTaoMoi, maCo) {
+  const id = luuTam('pc', { y: y, ctx: ctx, nd: nd, truong: truong, gt: giaTri, ma: maCo || '' });
+  const nut = giaTri.map((g, i) => [{ text: String((nhan || giaTri)[i]).slice(0, 60), callback_data: 'c|' + id + '|' + i }]);
+  if (truong === 'ma') nut.push([{ text: '➕ Không phải – tạo việc mới', callback_data: 'c|' + id + '|n' }]);
+  nut.push([{ text: '✖️ Bỏ qua', callback_data: 'c|' + id + '|b' }]);
+  return { text: (y.tra_loi ? '🤖 <i>' + e(y.tra_loi) + '</i>\n' : '') + '❓ ' + e(cauHoi), nut: nut };
+}
+
+/** Bấm nút trên Telegram. */
+function xuLyNut(cb) {
+  const props = PropertiesService.getScriptProperties();
+  const msg = cb.message || {};
+  const chat = msg.chat || {};
+  if (String(chat.id) !== String(props.getProperty('TELEGRAM_CHAT_ID')) && chat.type !== 'private') return 'nhóm khác';
+  const tra = (t) => goiTG('answerCallbackQuery', { callback_query_id: cb.id, text: t || '' });
+  const nd = nguoiTelegram(cb.from, 'nut');
+  if (nd.trangThai !== 'Được phép') { tra('Bạn chưa được cấp quyền.'); return 'không quyền'; }
+  const p = String(cb.data || '').split('|');
+  const boNut = () => goiTG('editMessageReplyMarkup', { chat_id: chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard: [] } });
+  const gui = (t, nut) => guiTelegram(chat.id, t, msg.message_id, nut);
+  try {
+    if (p[0] === 'd') { tra(); return gui(lenhDs('')); }
+    if (p[0] === 'h') { tra(); return gui(TRO_GIUP_TN.join('\n')); }
+    if (p[0] === 'u') {
+      const ud = layTam('ud', p[1]);
+      if (!ud) { tra('Đã hết hạn hoàn tác.'); return 'hết hạn'; }
+      xoaTam('ud', p[1]); tra('Đang hoàn tác…'); boNut();
+      return gui(hoanTac(nd, ud));
+    }
+    if (p[0] === 'c') {
+      const pc = layTam('pc', p[1]);
+      if (!pc) { tra('Lựa chọn đã hết hạn, nhắn lại giúp.'); boNut(); return 'hết hạn'; }
+      xoaTam('pc', p[1]); boNut();
+      if (p[2] === 'b') { tra('Đã bỏ qua'); return 'bỏ qua'; }
+      tra();
+      const y = pc.y;
+      if (p[2] === 'n') { y.hanh_dong = 'tao'; y.noi_dung = y.noi_dung || pc.ctx.goc; }
+      else if (p[2] !== 'x') {
+        const v = pc.gt[Number(p[2])];
+        if (pc.truong === 'khu') y.khu = v;
+        else if (pc.truong === 'ma') { y.ma_phieu = [v]; y.chac_chan_phieu = true; }
+        else if (pc.truong === 'trang_thai') { y.trang_thai = v; y.ma_phieu = [pc.ma]; y.chac_chan_phieu = true; }
+        else if (pc.truong === 'tu_do') { const y2 = hieuTin(pc.ctx.goc + '\n(Người gửi chọn: ' + v + ')', ''); Object.assign(y, y2); }
+      }
+      const kq = thucHienY(nd, y, pc.ctx);
+      return gui(kq.text, kq.nut);
+    }
+    tra(); return 'không rõ nút';
+  } catch (err) {
+    return gui('⚠️ ' + e(String(err && err.message || err)));
+  }
+}
+
+function hoanTac(nd, ud) {
+  const r = docBang('Phiếu việc').find(x => x.ma === ud.ma);
+  if (!r) loi('Không còn phiếu ' + ud.ma + '.');
+  if (ud.loai === 'tao') {
+    capNhatPhieuNoiBo(nd.ten, ud.ma, { trangThai: 'Hủy', ketQua: 'Hoàn tác – tạo nhầm qua Telegram (' + nd.ten + ')' }, { imLang: true });
+    return '↩️ Đã hủy phiếu ' + e(ud.ma) + ' vừa tạo.';
+  }
+  const o = Object.assign({}, ud.truoc, { capNhat: ngayGio(new Date()) });
+  voiKhoa(() => ghiDong('Phiếu việc', r._r, o));
+  ghiNhatKy(nd.ten, 'Hoàn tác', ud.ma + ' về trạng thái ' + o.trangThai);
+  capNhatCongBo();
+  return '↩️ Đã đưa phiếu ' + e(ud.ma) + ' về như trước (' + e(o.trangThai) + ').';
+}
+
+function luuTam(loai, obj) {
+  const id = Utilities.getUuid().replace(/-/g, '').slice(0, 10);
+  CacheService.getScriptCache().put(loai + '_' + id, JSON.stringify(obj), 21600);
+  return id;
+}
+function layTam(loai, id) { const c = CacheService.getScriptCache().get(loai + '_' + id); return c ? JSON.parse(c) : null; }
+function xoaTam(loai, id) { CacheService.getScriptCache().remove(loai + '_' + id); }
+
+function chuanMuc(x) { return x ? (MUC.indexOf(x) >= 0 ? x : docMuc(x)) : ''; }
+function chuanLoai(x) { return x ? (PHAN_LOAI.indexOf(x) >= 0 ? x : docLoai(x)) : ''; }
+function chuanTT(x) {
+  if (!x) return '';
+  if (TT_PHIEU.indexOf(x) >= 0) return x;
+  const k = khongDau(x).toLowerCase();
+  if (/xong|hoan thanh/.test(k)) return 'Hoàn thành';
+  if (/dang/.test(k)) return 'Đang xử lý';
+  if (/cho/.test(k)) return 'Chờ nhà thầu / vật tư';
+  if (/huy/.test(k)) return 'Hủy';
+  return '';
+}
+
+function goiTG(method, payload) {
+  const tk = PropertiesService.getScriptProperties().getProperty('TELEGRAM_TOKEN');
+  if (!tk) return null;
+  try {
+    return UrlFetchApp.fetch('https://api.telegram.org/bot' + tk + '/' + method, {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify(payload) });
+  } catch (err) { Logger.log('Telegram ' + method + ' lỗi: ' + err); return null; }
+}
+
+const TRO_GIUP_TN = [
+  '💬 <b>Nhắn tự nhiên cho bot</b>',
+  'Trong nhóm: bắt đầu tin bằng <b>bot</b>, hoặc gọi @tên bot, hoặc <b>trả lời</b> vào tin của bot. Nhắn riêng với bot thì nhắn thẳng.',
+  '',
+  'Ví dụ:',
+  '• <i>bot đèn hành lang tầng 5 W3 không sáng, giao Thắng, mai xong</i>',
+  '• <i>bot cổng E2 đã đi lại dây xong</i>',
+  '• (trả lời tin có mã phiếu) <i>xong rồi, thay 3 bộ nguồn</i> – gửi kèm ảnh được',
+  '• <i>bot nguồn cổng Quốc Học chờ vật tư</i>',
+  '• <i>bot W3 còn việc gì?</i>',
+  '',
+  'Bot hiểu rõ thì ghi luôn và có nút ↩️ Hoàn tác. Chưa rõ thì hiện nút để chọn.',
+  'Lệnh cũ vẫn dùng được: /viec, /xong, /ds… (gõ /lenh để xem).'
+];
 /* ======================= TIỆN ÍCH ======================= */
 
 function luuAnh(ds, loai) {

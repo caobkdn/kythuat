@@ -64,7 +64,7 @@ function makeEnv() {
     SpreadsheetApp: { getActive: () => ss, openById: id => (id === 'CB1' ? ss2 : ss), create: () => ss2,
       newDataValidation: () => ({ requireValueInList() { return this; }, setAllowInvalid() { return this; }, build() { return {}; } }) },
     ScriptApp: { getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: () => { const b = { timeBased: () => b, everyDays: () => b, atHour: () => b, inTimezone: () => b, create: () => { env._triggers++; } }; return b; } },
-    CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; } }) },
+    CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } }) },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     Utilities: {
@@ -83,7 +83,7 @@ function makeEnv() {
     },
     _folder: { getId: () => 'F1', createFile: b => { files.push(b); return { getUrl: () => 'https://drive.google.com/file/d/' + b.name }; } },
     UrlFetchApp: { fetch: (u, o) => { fetches.push({ u, o });
-      const body = /getFile/.test(u) ? '{"ok":true,"result":{"file_path":"photos/a.jpg"}}' : /getMe/.test(u) ? '{"ok":true,"result":{"username":"Eco_kythuat_bot"}}' : '{"ok":true,"result":[]}';
+      const body = /generativelanguage/.test(u) ? JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(env._gemini || { hanh_dong: 'khong_ro' }) }] } }] }) : /getFile/.test(u) ? '{"ok":true,"result":{"file_path":"photos/a.jpg"}}' : /getMe/.test(u) ? '{"ok":true,"result":{"username":"Eco_kythuat_bot"}}' : '{"ok":true,"result":[]}';
       return { getContentText: () => body, getBlob: () => ({ name: 'blob', setName(n) { this.name = n; return this; } }) }; } },
     ContentService: { createTextOutput: s => ({ s, setMimeType() { return this; } }), MimeType: { JSON: 'json' } },
     Logger: { log: m => env._log.push(m) }, _log: [], _triggers: 0, _uuid: 0, _now: null,

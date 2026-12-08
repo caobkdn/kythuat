@@ -1240,9 +1240,9 @@ function caiAI() {
     .map(m => m.name.replace(/^models\//, ''))
     .filter(n => /^gemini-[\d.]+-flash$/.test(n));
   ten.sort((a, b) => parseFloat(b.split('-')[1]) - parseFloat(a.split('-')[1]));
-  const chon = ten[0] || 'gemini-flash-latest';
+  const chon = (ten.length ? ten.slice(0, 4) : ['gemini-flash-latest']).join(',');
   props.setProperty('GEMINI_MODEL', chon);
-  Logger.log('Các mô hình Flash ổn định: ' + ten.join(', ') + ' → chọn ' + chon);
+  Logger.log('Các mô hình Flash ổn định: ' + ten.join(', ') + ' → dùng lần lượt ' + chon);
   const y = hieuTin('đèn hành lang tầng 5 W3 không sáng, giao Thắng, mai xong', '');
   Logger.log('Thử hiểu tin: ' + JSON.stringify(y));
 }
@@ -1280,7 +1280,7 @@ function hieuTin(text, tinTraLoi) {
   const props = PropertiesService.getScriptProperties();
   const key = props.getProperty('GEMINI_API_KEY');
   if (!key) loi('Chưa cài AI (thiếu GEMINI_API_KEY). Tạm thời dùng lệnh – gõ /hd.');
-  const model = props.getProperty('GEMINI_MODEL') || 'gemini-flash-latest';
+  const models = String(props.getProperty('GEMINI_MODEL') || 'gemini-flash-latest').split(',').map(x => x.trim()).filter(Boolean);
   const bayGio = ngayGio(new Date());
   const thu = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'][new Date(homNay() + 'T00:00:00Z').getUTCDay()];
   const mo = docBang('Phiếu việc').filter(r => r.ma && TT_MO.indexOf(r.trangThai) >= 0)
@@ -1314,14 +1314,20 @@ function hieuTin(text, tinTraLoi) {
     tinTraLoi ? 'Tin nhắn này đang TRẢ LỜI tin sau:\n"""' + tinTraLoi + '"""\n' : '',
     'Tin nhắn:\n"""' + text.slice(0, 1500) + '"""'
   ].join('\n');
-  const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent', {
-    method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
-    payload: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: { temperature: 0.1, responseMimeType: 'application/json', responseSchema: NL_SCHEMA } })
-  });
-  let j;
-  try { j = JSON.parse(res.getContentText()); } catch (err) { loi('AI trả lời không đọc được. Thử lại hoặc dùng lệnh /hd.'); }
-  if (j.error) { Logger.log('Gemini lỗi: ' + JSON.stringify(j.error)); loi('AI đang lỗi (' + (j.error.status || j.error.code) + '). Thử lại sau ít phút hoặc dùng lệnh /hd.'); }
+  // Thử lần lượt các mô hình: mô hình mới nhất hay bị quá tải (503) hoặc hết lượt (429)
+  let j = null, loiCuoi = null;
+  for (let i = 0; i < models.length && !j; i++) {
+    const res = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(models[i]) + ':generateContent', {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true, headers: { 'x-goog-api-key': key },
+      payload: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.1, responseMimeType: 'application/json', responseSchema: NL_SCHEMA } })
+    });
+    let r;
+    try { r = JSON.parse(res.getContentText()); } catch (err) { loiCuoi = { status: 'không đọc được' }; continue; }
+    if (r.error) { loiCuoi = r.error; Logger.log('Gemini ' + models[i] + ' lỗi: ' + JSON.stringify(r.error)); continue; }
+    j = r;
+  }
+  if (!j) loi('AI đang bận (' + ((loiCuoi && (loiCuoi.status || loiCuoi.code)) || 'lỗi') + '). Thử lại sau ít phút hoặc dùng lệnh /lenh.');
   const txt = (((j.candidates || [])[0] || {}).content || { parts: [] }).parts.map(p => p.text || '').join('');
   try { return JSON.parse(txt); } catch (err) { loi('AI trả lời không đúng dạng. Thử nhắn rõ hơn hoặc dùng lệnh /hd.'); }
 }

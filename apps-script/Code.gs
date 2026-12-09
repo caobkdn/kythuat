@@ -789,33 +789,34 @@ function caiNhacHangNgay() {
 
 /** Chạy tự động mỗi sáng: gửi Telegram tổng hợp việc quá hạn / đến hạn. */
 function nhacHangNgay() {
-  const nay = homNay(), bayGio = ngayGio(new Date()), qua = congNgay(nay, -1);
+  const nay = homNay(), bayGio = ngayGio(new Date());
   const mo = docBang('Phiếu việc').filter(r => TT_MO.indexOf(r.trangThai) >= 0);
-  const quaHan = mo.filter(r => r.han && r.han < bayGio);
+  const quaHan = mo.filter(r => r.han && r.han < bayGio).sort((a, b) => a.han < b.han ? -1 : 1);
   const bt = trangThaiBaoTri().filter(r => r.tinhTrang === 'Quá hạn' || r.tinhTrang === 'Sắp đến hạn');
   const cc = chungChiSapHet();
-  const caQua = new Set(docBang('Chấm công').filter(r => r.ngay === qua).map(r => r.ca));
-  const lichQua = new Set(docBang('Lịch ca').filter(r => r.ngay === qua).map(r => r.ca));
-  const thieuCong = Array.from(lichQua).filter(c => !caQua.has(c));
-  const ttQua = docBang('Tuần tra').filter(r => r.ngay === qua);
-  const khuTT = new Set(ttQua.map(r => r.khu));
-  const chuaTT = dsKhu().filter(k => !khuTT.has(k));
 
-  const p = ['☀️ <b>Nhắc việc Kỹ thuật ' + e(hienNgay(nay)) + '</b>',
-    '🛠 Phiếu đang mở: <b>' + mo.length + '</b> · quá hạn: <b>' + quaHan.length + '</b> · khẩn: ' + mo.filter(r => r.muc === 'Khẩn').length];
-  quaHan.sort((a, b) => a.han < b.han ? -1 : 1).slice(0, 10).forEach(r =>
-    p.push('  • ' + e(r.ma) + ' ' + e(r.khu) + (r.viTri ? '-' + e(r.viTri) : '') + ': ' + e(r.noiDung.slice(0, 70)) + ' (' + e(r.giaoCho || 'chưa giao') + ')'));
+  // Gọn, không mã phiếu, không tên người làm; cả khối nằm trong <pre> để chạm là chép được
+  const p = ['NHẮC VIỆC KỸ THUẬT ' + hienNgay(nay),
+    'Đang mở: ' + mo.length + ' · Quá hạn: ' + quaHan.length];
+  if (quaHan.length) {
+    p.push('', 'VIỆC QUÁ HẠN');
+    quaHan.slice(0, 20).forEach((r, i) => {
+      const tre = ngayCach(r.han.slice(0, 10), nay);
+      p.push((i + 1) + '. ' + r.khu + (r.viTri ? ' – ' + r.viTri : '') + ': ' + r.noiDung.slice(0, 90) + ' (trễ ' + Math.max(tre, 1) + ' ngày)');
+    });
+    if (quaHan.length > 20) p.push('… và ' + (quaHan.length - 20) + ' việc khác');
+  }
   if (bt.length) {
-    p.push('🔧 Bảo trì quá hạn/sắp đến hạn: <b>' + bt.length + '</b>');
-    bt.slice(0, 10).forEach(r => p.push('  • ' + e(r.khu) + ': ' + e(r.congViec) + ' – ' + (r.tinhTrang === 'Quá hạn' ? 'quá ' + (-r.conNgay) + ' ngày' : 'còn ' + r.conNgay + ' ngày')));
+    p.push('', 'BẢO TRÌ ĐẾN HẠN');
+    bt.slice(0, 10).forEach((r, i) => p.push((i + 1) + '. ' + r.khu + ': ' + r.congViec + ' (' +
+      (r.tinhTrang === 'Quá hạn' ? 'quá ' + (-r.conNgay) + ' ngày' : 'còn ' + r.conNgay + ' ngày') + ')'));
   }
   if (cc.length) {
-    p.push('🎓 Chứng chỉ hết hạn/sắp hết: <b>' + cc.length + '</b>');
-    cc.slice(0, 10).forEach(r => p.push('  • ' + e(r.ten) + ' – ' + e(r.loai) + ' (' + (r.conNgay < 0 ? 'đã hết ' + (-r.conNgay) + ' ngày' : 'còn ' + r.conNgay + ' ngày') + ')'));
+    p.push('', 'CHỨNG CHỈ CẦN GIA HẠN');
+    cc.slice(0, 10).forEach((r, i) => p.push((i + 1) + '. ' + r.ten + ' – ' + r.loai + ' (' +
+      (r.conNgay < 0 ? 'đã hết ' + (-r.conNgay) + ' ngày' : 'còn ' + r.conNgay + ' ngày') + ')'));
   }
-  if (thieuCong.length) p.push('🕒 Hôm qua chưa chấm công: ' + e(thieuCong.join(', ')));
-  if (chuaTT.length) p.push('🚶 Hôm qua chưa có tuần tra: ' + e(chuaTT.join(', ')));
-  baoTelegram(p.join('\n') + linkTrang(''));
+  baoTelegram('☀️ <pre>' + e(p.join('\n')) + '</pre>' + linkCongBo());
   capNhatCongBo();
 }
 

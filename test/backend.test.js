@@ -184,7 +184,11 @@ t('nhắc hằng ngày gửi một tin tổng hợp', () => {
   env.nhacHangNgay();
   assert.strictEqual(env._fetches.length, n + 1);
   const txt = JSON.parse(env._fetches[n].o.payload).text;
-  assert(/Nhắc việc Kỹ thuật/.test(txt) && /quá hạn/.test(txt) && /Chứng chỉ/.test(txt), txt);
+  assert(/NHẮC VIỆC KỸ THUẬT/.test(txt) && /VIỆC QUÁ HẠN/.test(txt) && /CHỨNG CHỈ/.test(txt), txt);
+  assert(/^☀️ <pre>[\s\S]*<\/pre>/.test(txt), 'cả khối trong <pre> để chạm là chép');
+  assert(!/KT\d{6}-\d{3}/.test(txt), 'không có mã phiếu');
+  assert(!/chấm công|tuần tra|Nguyễn Tín/i.test(txt), 'không có chấm công, tuần tra, tên người làm');
+  console.log(txt);
 });
 
 t('ô chữ được ghi dạng text, chặn công thức', () => {

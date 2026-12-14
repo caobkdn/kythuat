@@ -61,6 +61,14 @@ Telegram → trạm Cloudflare Worker `kythuat-telegram` (`worker/worker.js`, kh
 - Hiểu rõ thì ghi luôn, kèm nút **↩️ Hoàn tác** (giữ 6 giờ). Chưa rõ khu, chưa rõ việc nào, hoặc chưa rõ ý thì hiện **nút chọn**.
 - Cài: tạo API key tại aistudio.google.com → thêm thuộc tính `GEMINI_API_KEY` → chạy `caiAI` (tự chọn mô hình Flash, lưu `GEMINI_MODEL`) → chạy `datWebhook` (để nhận cả sự kiện bấm nút).
 - Gói miễn phí của Gemini API: Google có thể dùng nội dung gửi lên để cải tiến sản phẩm. Không nhắn dữ liệu cá nhân cư dân (số điện thoại, CCCD) qua bot.
+- **Một tin nhiều việc**: bot tách từng việc, ghi các việc rõ ràng trong một tin tổng hợp có nút **↩️ Hoàn tác tất cả**; việc chưa rõ thì hỏi riêng bằng nút.
+- **Nhớ ngữ cảnh**: bot nhớ 5 lượt gần nhất của từng người trong 2 giờ, nên hiểu "việc đó", "cái vừa rồi".
+- **Từ điển nội bộ**: trang tính **Từ điển** (từ / nghĩa), có sẵn mẫu MSB, ATS, MPĐ, tum, nhảy CB… Thêm bằng `/tu MSB = tủ điện tổng hạ thế`, xem `/tu`, xóa `/tu xoa MSB`.
+- **Sửa việc**: "sửa 014 thành đèn hắt tranh sảnh", "ghi nhầm, tầng 6", "chuyển sang W2" → sửa nội dung / vị trí / khu (có Hoàn tác).
+- **Báo trùng**: khi tạo việc giống việc đang mở (AI nhận ra, hoặc trùng nguyên văn cùng khu) → hỏi "Đúng là việc này" / "Vẫn tạo việc mới".
+- **Tin thoại** (≤ 3 phút): nhắn riêng với bot, hoặc trả lời vào tin của bot. Bot chép lời (hiện lại 🎤) rồi xử lý như tin chữ. Tệp thoại không lưu lại. Muốn bot nghe mọi tin thoại trong nhóm: Cấu hình → `Bot nghe tin thoại trong nhóm` = `Có` (tin không phải việc thì bot im).
+- **Ảnh**: ảnh kèm chú thích "bot …" hoặc trả lời bot. Chỉ gửi ảnh không chữ → AI mô tả hư hỏng và **hỏi xác nhận** trước khi tạo. Ảnh được lưu vào thư mục Drive của phiếu.
+- Thoại và ảnh cũng đi qua Gemini miễn phí: **không chụp/ghi âm** giấy tờ, mặt người, đồ đạc riêng trong căn hộ cư dân.
 
 ### Bảng tồn đọng công bố web
 

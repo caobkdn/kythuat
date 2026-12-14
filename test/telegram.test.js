@@ -239,4 +239,140 @@ t('nhắn riêng với bot không cần chữ "bot"', () => {
   assert(env._fetches.slice(n).some(f => /sendMessage/.test(f.u) && /Việc đang mở/.test(f.o.payload)));
 });
 
+/* ---------- Đợt 1 nâng cấp: nhiều việc, ngữ cảnh, từ điển, sửa, trùng, thoại, ảnh ---------- */
+const promptCuoi = () => {
+  const call = env._fetches.filter(f => /generativelanguage/.test(f.u)).pop();
+  return JSON.parse(call.o.payload).contents[0].parts;
+};
+const V = o => Object.assign({ ma_phieu: [], chac_chan_phieu: false, khu: '', vi_tri: '', noi_dung: '', muc: '', han: '', giao_cho: '',
+  trang_thai: '', ket_qua: '', sua_noi_dung: '', sua_vi_tri: '', sua_khu: '', trung_voi: '' }, o);
+const moTim = () => env.docBang('Phiếu việc').filter(r => ['Mới', 'Đã giao', 'Đang xử lý'].includes(r.trangThai));
+
+t('một tin nhiều việc: ghi cả, một nút Hoàn tác tất cả; bấm thì trả lại hết', () => {
+  const cu = moTim()[0];
+  env._gemini = { chep_loi: '', tra_loi: 'Tạo 1 việc, báo xong 1 việc', viec: [
+    V({ hanh_dong: 'tao', khu: 'W1', vi_tri: 'Sảnh', noi_dung: 'Thay bóng đèn sảnh W1' }),
+    V({ hanh_dong: 'cap_nhat', ma_phieu: [cu.ma], chac_chan_phieu: true, trang_thai: 'Hoàn thành', ket_qua: 'Đã sửa xong' })] };
+  const n0 = env.docBang('Phiếu việc').length;
+  const x = guiTN(TIN, 'bot thêm việc thay bóng sảnh W1, còn việc kia xong rồi');
+  assert(/Đã ghi 2\/2 việc/.test(x.tl), x.tl);
+  assert.strictEqual(env.docBang('Phiếu việc').length, n0 + 1);
+  assert.strictEqual(env.docBang('Phiếu việc').find(r => r.ma === cu.ma).trangThai, 'Hoàn thành');
+  const nut = nutCua(x.raw[0]);
+  assert(/Hoàn tác tất cả \(2\)/.test(nut[0][0].text));
+  const r = bam(TIN, nut[0][0].callback_data);
+  assert(/Đã hủy phiếu/.test(r[0].text) && /về như trước/.test(r[0].text), r[0].text);
+  assert.strictEqual(env.docBang('Phiếu việc').find(p => p.ma === cu.ma).trangThai, cu.trangThai);
+});
+
+t('nhiều việc, có việc chưa rõ → ghi việc rõ, hỏi riêng việc còn lại', () => {
+  const ds = moTim().slice(0, 2).map(r => r.ma);
+  env._gemini = { chep_loi: '', tra_loi: '', viec: [
+    V({ hanh_dong: 'tao', khu: 'W4', noi_dung: 'Kiểm tra bơm nước sinh hoạt W4' }),
+    V({ hanh_dong: 'cap_nhat', ma_phieu: ds, trang_thai: 'Đang xử lý' })] };
+  const x = guiTN(TIN, 'bot kiểm tra bơm W4, còn cái đèn đang làm');
+  assert(/Đã ghi 1\/2/.test(x.raw[0].text), x.raw[0].text);
+  assert(/\(2\/2\) .*Việc nào/.test(x.raw[1].text), x.raw[1].text);
+  const r = bam(TIN, nutCua(x.raw[1])[0][0].callback_data);
+  assert(/🔧/.test(r[0].text) && /Hoàn tác/.test(JSON.stringify(r[0].reply_markup)), r[0].text);
+});
+
+t('nhớ ngữ cảnh: tin sau có hội thoại gần đây và mã việc vừa nói', () => {
+  env._gemini = { chep_loi: '', tra_loi: '', viec: [V({ hanh_dong: 'tao', khu: 'W2', vi_tri: 'Tầng 3', noi_dung: 'Rò nước trần hành lang tầng 3' })] };
+  const x = guiTN(TIN, 'bot W2 tầng 3 rò nước trần hành lang');
+  const ma = /KT\d{6}-\d{3}/.exec(x.tl)[0];
+  env._gemini = { chep_loi: '', tra_loi: '', viec: [V({ hanh_dong: 'cap_nhat', ma_phieu: [ma], chac_chan_phieu: true, giao_cho: 'Quốc' })] };
+  const y = guiTN(TIN, 'bot việc đó giao Quốc');
+  const pr = promptCuoi()[0].text;
+  assert(/Hội thoại gần đây/.test(pr) && pr.indexOf(ma) > 0 && /rò nước trần/i.test(pr), 'thiếu ngữ cảnh');
+  assert.strictEqual(env.docBang('Phiếu việc').find(r => r.ma === ma).giaoCho, 'Quốc');
+  // người khác không thấy ngữ cảnh của Tín
+  env._gemini = { chep_loi: '', tra_loi: 'chào', viec: [V({ hanh_dong: 'khong_phai_viec' })] };
+  guiTN(CAO, 'bot chào');
+  assert(!/Hội thoại gần đây/.test(promptCuoi()[0].text));
+});
+
+t('từ điển: có sẵn mẫu, đưa vào prompt; /tu thêm, sửa, xóa', () => {
+  assert(/MSB = Tủ điện tổng/.test(promptCuoi()[0].text));
+  assert(/Đã thêm/.test(gui(TIN, '/tu NTHT = nhà trẻ thấp tầng').tl));
+  assert(/Đã sửa/.test(gui(TIN, '/tu ntht = nhà trẻ khu thấp tầng').tl));
+  assert(/NTHT<\/b>: nhà trẻ khu thấp tầng/.test(gui(TIN, '/tu').tl));
+  env._gemini = { chep_loi: '', tra_loi: 'chào', viec: [V({ hanh_dong: 'khong_phai_viec' })] };
+  guiTN(TIN, 'bot hi');
+  assert(/NTHT = nhà trẻ khu thấp tầng/.test(promptCuoi()[0].text));
+  assert(/Đã xóa/.test(gui(TIN, '/tu xoa NTHT').tl));
+  assert(!env.docBang('Từ điển').some(r => r.tu === 'NTHT'));
+});
+
+t('sửa nội dung / vị trí / khu của việc; Hoàn tác trả lại nội dung cũ', () => {
+  const r0 = moTim()[0];
+  env._gemini = { chep_loi: '', tra_loi: '', viec: [V({ hanh_dong: 'cap_nhat', ma_phieu: [r0.ma], chac_chan_phieu: true,
+    sua_noi_dung: 'Đèn hắt tranh sảnh không sáng', sua_vi_tri: 'Sảnh tầng 1', sua_khu: 'W3' })] };
+  const x = guiTN(TIN, 'bot sửa ' + r0.ma.slice(-3) + ' thành đèn hắt tranh sảnh');
+  const r1 = env.docBang('Phiếu việc').find(r => r.ma === r0.ma);
+  assert.strictEqual(r1.noiDung, 'Đèn hắt tranh sảnh không sáng');
+  assert.strictEqual(r1.viTri, 'Sảnh tầng 1'); assert.strictEqual(r1.khu, 'W3');
+  assert(/Sửa nội dung/.test(x.tl), x.tl);
+  bam(TIN, nutCua(x.raw[0])[0][0].callback_data);
+  assert.strictEqual(env.docBang('Phiếu việc').find(r => r.ma === r0.ma).noiDung, r0.noiDung);
+});
+
+t('nghi trùng việc đang mở → hỏi; "Đúng là việc này" không tạo, "Vẫn tạo" thì tạo', () => {
+  const r0 = moTim()[0];
+  const n0 = env.docBang('Phiếu việc').length;
+  env._gemini = { chep_loi: '', tra_loi: '', viec: [V({ hanh_dong: 'tao', khu: r0.khu, noi_dung: 'Việc na ná', trung_voi: r0.ma })] };
+  const x = guiTN(TIN, 'bot việc na ná');
+  assert(/trùng với việc đang mở/.test(x.tl), x.tl);
+  const nut = nutCua(x.raw[0]);
+  assert(/Không tạo thêm/.test(bam(TIN, nut[0][0].callback_data)[0].text));
+  assert.strictEqual(env.docBang('Phiếu việc').length, n0);
+  const x2 = guiTN(TIN, 'bot việc na ná');
+  const r = bam(TIN, nutCua(x2.raw[0])[1][0].callback_data);
+  assert(/🆕/.test(r[0].text), r[0].text);
+  assert.strictEqual(env.docBang('Phiếu việc').length, n0 + 1);
+  // trùng nguyên văn nội dung cùng khu, AI không báo → vẫn bắt được
+  env._gemini = { chep_loi: '', tra_loi: '', viec: [V({ hanh_dong: 'tao', khu: r0.khu, noi_dung: 'Việc na ná' })] };
+  assert(/trùng với việc đang mở/.test(guiTN(TIN, 'bot việc na ná').tl));
+});
+
+t('tin thoại trả lời bot: tải tệp, gửi âm thanh cho AI, hiện lời đã nghe', () => {
+  env._gemini = { chep_loi: 'đèn cầu thang bộ tầng 7 W1 bị cháy', tra_loi: '', viec: [V({ hanh_dong: 'tao', khu: 'W1', vi_tri: 'Cầu thang bộ tầng 7', noi_dung: 'Đèn cầu thang bộ tầng 7 bị cháy' })] };
+  const x = gui(TIN, undefined, { voice: { file_id: 'VO1', duration: 6, mime_type: 'audio/ogg' }, reply_to_message: { from: { is_bot: true, username: 'Eco_kythuat_bot' }, text: 'abc' } });
+  assert(/🎤 <i>đèn cầu thang bộ tầng 7 W1 bị cháy<\/i>/.test(x.tl) && /🆕/.test(x.tl), x.tl);
+  const parts = promptCuoi();
+  assert.strictEqual(parts[1].inlineData.mimeType, 'audio/ogg');
+  assert(/GHI ÂM/.test(parts[0].text));
+});
+
+t('tin thoại trong nhóm không gọi bot: mặc định bỏ qua; bật cấu hình thì nghe, không phải việc thì im', () => {
+  const n = env._fetches.length;
+  assert.strictEqual(gui(TIN, undefined, { voice: { file_id: 'VO2', duration: 5 } }).r.data, 'không gọi bot');
+  assert(!env._fetches.slice(n).some(f => /generativelanguage/.test(f.u)));
+  env._sheets['Cấu hình'].rows.push(['Bot nghe tin thoại trong nhóm', 'Có']); delete env._cache.cauhinh;
+  env._gemini = { chep_loi: 'trưa nay ăn gì', tra_loi: '', viec: [V({ hanh_dong: 'khong_phai_viec' })] };
+  const x = gui(TIN, undefined, { voice: { file_id: 'VO3', duration: 5 } });
+  assert.strictEqual(x.r.data, 'thoại không phải việc'); assert.strictEqual(x.raw.length, 0);
+  env._sheets['Cấu hình'].rows = env._sheets['Cấu hình'].rows.filter(r => r[0] !== 'Bot nghe tin thoại trong nhóm'); delete env._cache.cauhinh;
+  assert(/quá 3 phút/.test(gui(TIN, undefined, { voice: { file_id: 'VO4', duration: 300 }, reply_to_message: { from: { is_bot: true, username: 'Eco_kythuat_bot' }, text: 'x' } }).tl));
+});
+
+t('chỉ gửi ảnh (nhắn riêng): AI mô tả, hỏi xác nhận; bấm Tạo thì tạo kèm ảnh', () => {
+  env._gemini = { chep_loi: '', tra_loi: 'Ảnh: ống nước rò rỉ', viec: [V({ hanh_dong: 'tao', khu: 'W2', noi_dung: 'Ống nước rò rỉ tại khớp nối' })] };
+  const n = env._fetches.length;
+  post('SEC', { update_id: uid++, message: { message_id: 77, chat: { id: 222, type: 'private' }, from: TIN,
+    photo: [{ file_id: 'P1', file_size: 9000 }, { file_id: 'P2', file_size: 90000 }, { file_id: 'P3', file_size: 3e6 }] } });
+  const out = env._fetches.slice(n);
+  assert(out.some(f => /getFile\?file_id=P2/.test(f.u)), 'phải chọn ảnh ≤1,5MB');
+  const parts = promptCuoi();
+  assert.strictEqual(parts[1].inlineData.mimeType, 'image/jpeg');
+  const tl = out.filter(f => /sendMessage/.test(f.u)).map(f => JSON.parse(f.o.payload)).pop();
+  assert(/Tạo việc theo ảnh/.test(tl.text), tl.text);
+  const k = env._fetches.length;
+  post('SEC', { update_id: uid++, callback_query: { id: 'cbx', from: TIN, data: nutCua(tl)[0][0].callback_data, message: { message_id: 78, chat: { id: 222, type: 'private' } } } });
+  const r = env._fetches.slice(k).filter(f => /sendMessage/.test(f.u)).map(f => JSON.parse(f.o.payload)).pop();
+  assert(/🆕/.test(r.text) && /📷 1 ảnh/.test(r.text), r.text);
+  const ma = /KT\d{6}-\d{3}/.exec(r.text)[0];
+  assert(/drive\.google\.com/.test(env.docBang('Phiếu việc').find(p => p.ma === ma).anhTruoc));
+});
+
 console.log('\n' + pass + ' bài đạt (gồm nhắn tự nhiên)');

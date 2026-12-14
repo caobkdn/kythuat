@@ -78,6 +78,7 @@ function makeEnv() {
       sleep: () => {},
       getUuid: () => 'abcdef12-3456-7890-' + (++env._uuid),
       base64Decode: s => Buffer.from(s, 'base64'),
+      base64Encode: b => Buffer.from(b).toString('base64'),
       newBlob: (bytes, type, name) => ({ bytes, type, name })
     },
     DriveApp: {
@@ -87,7 +88,7 @@ function makeEnv() {
     _folder: { getId: () => 'F1', createFile: b => { files.push(b); return { getUrl: () => 'https://drive.google.com/file/d/' + b.name }; } },
     UrlFetchApp: { fetch: (u, o) => { fetches.push({ u, o });
       const body = /generativelanguage/.test(u) ? JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(env._gemini || { hanh_dong: 'khong_ro' }) }] } }] }) : /getFile/.test(u) ? '{"ok":true,"result":{"file_path":"photos/a.jpg"}}' : /getMe/.test(u) ? '{"ok":true,"result":{"username":"Eco_kythuat_bot"}}' : '{"ok":true,"result":[]}';
-      return { getContentText: () => body, getBlob: () => ({ name: 'blob', setName(n) { this.name = n; return this; } }) }; } },
+      return { getContentText: () => body, getBlob: () => ({ name: 'blob', getBytes: () => [65, 66, 67], setName(n) { this.name = n; return this; } }) }; } },
     ContentService: { createTextOutput: s => ({ s, setMimeType() { return this; } }), MimeType: { JSON: 'json' } },
     Logger: { log: m => env._log.push(m) }, _log: [], _triggers: 0, _uuid: 0, _now: null,
     console

@@ -226,7 +226,7 @@ t('không rõ → nút Tạo / Xem / Hướng dẫn; Bỏ qua và người chưa
 
 t('xem danh sách bằng câu hỏi tự nhiên; chưa có key thì báo dùng lệnh', () => {
   env._gemini = { hanh_dong: 'xem_ds', khu: 'Thấp tầng' };
-  assert(/Việc đang mở – Thấp tầng/.test(guiTN(TIN, 'bot thấp tầng còn việc gì').tl));
+  assert(/Việc đang mở – Kỹ thuật – Thấp tầng/.test(guiTN(TIN, 'bot thấp tầng còn việc gì').tl));
   delete P.GEMINI_API_KEY;
   assert(/Chưa cài AI/.test(guiTN(TIN, 'bot abc').tl));
   P.GEMINI_API_KEY = 'GK';
@@ -373,6 +373,112 @@ t('chỉ gửi ảnh (nhắn riêng): AI mô tả, hỏi xác nhận; bấm Tạ
   assert(/🆕/.test(r.text) && /📷 1 ảnh/.test(r.text), r.text);
   const ma = /KT\d{6}-\d{3}/.exec(r.text)[0];
   assert(/drive\.google\.com/.test(env.docBang('Phiếu việc').find(p => p.ma === ma).anhTruoc));
+});
+
+/* ---------- Nhiều bộ phận: botkt / botcskh / botan / botvsmt / botcx ---------- */
+t('đọc tiền tố bộ phận ở đầu tin', () => {
+  const k = x => { const r = env.docTienTo(x); return r ? r.bp.ma + '|' + r.con : null; };
+  assert.strictEqual(k('botcskh cư dân phản ánh'), 'CSKH|cư dân phản ánh');
+  assert.strictEqual(k('BotCSKH: abc'), 'CSKH|abc');
+  assert.strictEqual(k('botan kiểm tra xe'), 'AN|kiểm tra xe');
+  assert.strictEqual(k('bot an ninh kiểm tra xe'), 'AN|kiểm tra xe');
+  assert.strictEqual(k('bot an toàn điện tủ W1'), 'KT|an toàn điện tủ W1');
+  assert.strictEqual(k('botvsmt phòng rác'), 'VSMT|phòng rác');
+  assert.strictEqual(k('botcx tỉa cây'), 'CX|tỉa cây');
+  assert.strictEqual(k('bocx tỉa cây'), 'CX|tỉa cây');
+  assert.strictEqual(k('botkt đèn hỏng'), 'KT|đèn hỏng');
+  assert.strictEqual(k('bot đèn hỏng'), 'KT|đèn hỏng');
+  assert.strictEqual(k('kt đèn hỏng'), 'KT|đèn hỏng');
+  assert.strictEqual(k('botxyz abc'), null);
+  assert.strictEqual(k('bottle'), null);
+  assert.strictEqual(env.docBoPhan('CX33'), null, 'mã căn CX33 không phải Cây xanh');
+});
+
+let maCS;
+t('botcskh tạo việc CSKH: mã CSKH…, cột Bộ phận, khu Toàn dự án; AI chỉ thấy việc CSKH, số điện thoại bị che', () => {
+  env._gemini = { chep_loi: '', tra_loi: 'Tạo việc gửi thông báo', viec: [V({ hanh_dong: 'tao', khu: 'Toàn dự án', noi_dung: 'Gửi thông báo cắt nước toàn khu', han: '2026-12-20 17:00' })] };
+  const x = guiTN(TIN, 'botcskh gửi thông báo cắt nước toàn khu, cư dân 0905123456 hỏi');
+  maCS = /CSKH\d{6}-\d{3}/.exec(x.tl)[0];
+  assert(/· CSKH/.test(x.tl), x.tl);
+  const p = env.docBang('Phiếu việc').find(r => r.ma === maCS);
+  assert.strictEqual(p.boPhan, 'CSKH'); assert.strictEqual(p.khu, 'Toàn dự án'); assert.strictEqual(p.nguon, 'Ban quản lý');
+  const pr = promptCuoi()[0].text;
+  assert(/Chăm sóc khách hàng/.test(pr), 'prompt nói đúng bộ phận');
+  assert(!/KT\d{6}-\d{3}/.test(pr), 'không đưa việc Kỹ thuật cho AI');
+  assert(!/0905123456/.test(pr) && /\[SĐT\]/.test(pr), 'che số điện thoại');
+});
+
+t('trả lời tin có mã CSKH (không ghi botcskh) → AI thấy việc CSKH và cập nhật đúng phiếu', () => {
+  env._gemini = { chep_loi: '', tra_loi: 'Xong', viec: [V({ hanh_dong: 'cap_nhat', ma_phieu: [maCS], chac_chan_phieu: true, trang_thai: 'Đang xử lý', ket_qua: 'Đã soạn thông báo' })] };
+  const x = guiTN(TIN, 'đã soạn xong, chờ duyệt', { reply_to_message: { from: { is_bot: true, username: 'Eco_kythuat_bot' }, text: '🆕 ' + maCS } });
+  assert(/🔧/.test(x.tl), x.tl);
+  assert(new RegExp(maCS).test(promptCuoi()[0].text));
+  assert.strictEqual(env.docBang('Phiếu việc').find(r => r.ma === maCS).trangThai, 'Đang xử lý');
+});
+
+t('bộ phận ngoài KT thiếu khu → nút chọn có "Toàn dự án"', () => {
+  env._gemini = { chep_loi: '', tra_loi: '', viec: [V({ hanh_dong: 'tao', noi_dung: 'Phun thuốc diệt muỗi' })] };
+  const x = guiTN(TIN, 'botvsmt phun thuốc diệt muỗi');
+  assert(/Vệ sinh môi trường ở khu nào/.test(x.tl), x.tl);
+  const nut = nutCua(x.raw[0]).map(r => r[0].text);
+  assert(nut.indexOf('Toàn dự án') >= 0, JSON.stringify(nut));
+  const r = bam(TIN, nutCua(x.raw[0]).find(r => r[0].text === 'Toàn dự án')[0].callback_data);
+  assert(/VSMT\d{6}-\d{3}/.test(r[0].text), r[0].text);
+});
+
+let maCX;
+t('/viec cx | TT | … tạo việc Cây xanh; /xong bằng mã ngắn CX…', () => {
+  const x = gui(TIN, '/viec cx | TT | Đường D1 | Cắt tỉa cây che đèn đường | 20/12');
+  maCX = /CX\d{6}-\d{3}/.exec(x.tl)[0];
+  const p = env.docBang('Phiếu việc').find(r => r.ma === maCX);
+  assert.strictEqual(p.boPhan, 'Cây xanh'); assert.strictEqual(p.khu, 'Thấp tầng'); assert.strictEqual(p.viTri, 'Đường D1');
+  const ngan = env.maNgan(maCX);
+  assert(/^CX\d{4}-\d{3}$/.test(ngan), ngan);
+  assert(/Hoàn thành/.test(gui(TIN, '/xong ' + ngan + ' đã tỉa xong').tl));
+  assert.strictEqual(env.docBang('Phiếu việc').find(r => r.ma === maCX).trangThai, 'Hoàn thành');
+  assert(/Không hiểu khu/.test(gui(TIN, '/viec W9 | abc def').tl), 'KT vẫn báo khu sai');
+});
+
+t('/ds cskh chỉ việc CSKH; /ds chia nhóm theo bộ phận; "botan còn việc gì" chỉ An ninh', () => {
+  const a = gui(TIN, '/ds cskh').tl;
+  assert(/Việc đang mở – CSKH: 1/.test(a) && !/<code>\d{4}-\d{3}/.test(a), a);
+  const b = gui(TIN, '/ds').tl;
+  assert(/<b>Kỹ thuật \(\d+\)<\/b>/.test(b) && /<b>CSKH \(1\)<\/b>/.test(b) && /<b>Vệ sinh môi trường \(1\)<\/b>/.test(b), b);
+  env._gemini = { chep_loi: '', tra_loi: '', viec: [V({ hanh_dong: 'xem_ds' })] };
+  assert(/Không có việc đang mở của An ninh/.test(guiTN(TIN, 'botan còn việc gì').tl));
+});
+
+t('trang web chỉ hiện phiếu Kỹ thuật', () => {
+  const pin = env._sheets['Tài khoản'].rows[1][1];
+  const tk = env.dangNhap(String(pin)).token;
+  const ds = env.phieuDs(tk, {});
+  assert(ds.length && ds.every(r => /^KT/.test(r.ma)), ds.map(r => r.ma).join(','));
+});
+
+t('tạo 4 bảng tồn đọng bộ phận: mỗi bảng chỉ việc của bộ phận đó, có link, chia sẻ xem', () => {
+  env.taoBangCongBoCacBoPhan();
+  const ten = Object.values(env._cbs).map(x => x.ten);
+  ['CSKH', 'An ninh', 'Vệ sinh môi trường', 'Cây xanh'].forEach(b => assert(ten.some(t => t && t.indexOf(b) >= 0), b + ' / ' + ten));
+  const idCS = P.CONG_BO_ID_CSKH;
+  const s = env._cbs[idCS].sheets['CongViecTonDong'];
+  assert(/CHĂM SÓC KHÁCH HÀNG/.test(s.rows[0][0]), s.rows[0][0]);
+  const ma = s.rows.slice(5).filter(d => typeof d[0] === 'number').map(d => d[1]);
+  assert.deepStrictEqual(ma, [env.maNgan(maCS)]);
+  const kt = env._cb['CongViecTonDong'].rows.slice(5).filter(d => typeof d[0] === 'number').map(d => d[1]);
+  assert(kt.length && kt.every(m => /^\d{4}-\d{3}$/.test(m)), 'bảng KT không lẫn việc bộ phận khác: ' + kt);
+  assert(/docs\.google\.com/.test(P.CONG_BO_LINK_CSKH));
+  assert(env._chiaSe.some(x => x[0] === idCS && x[1] === 'ANYONE_WITH_LINK' && x[2] === 'VIEW'));
+  assert(/Bảng tồn đọng CSKH/.test(env.linkCongBo(env.boPhan('CSKH'))));
+  assert(env._cbs[idCS].sheets['TongHop'].rows.some(r => r[0] === 'Toàn dự án'));
+});
+
+t('nhắc 7h sáng: phần Kỹ thuật như cũ + mục từng bộ phận đang có việc', () => {
+  const n = env._fetches.length;
+  env.nhacHangNgay();
+  const txt = JSON.parse(env._fetches.slice(n).find(f => /sendMessage/.test(f.u)).o.payload).text;
+  assert(/NHẮC VIỆC KỸ THUẬT/.test(txt) && /— CSKH — Đang mở: 1/.test(txt) && /— VỆ SINH MÔI TRƯỜNG —/.test(txt), txt);
+  assert(!/— CÂY XANH —/.test(txt), 'bộ phận không còn việc mở thì không hiện');
+  assert(/<\/pre>/.test(txt));
 });
 
 console.log('\n' + pass + ' bài đạt (gồm nhắn tự nhiên)');

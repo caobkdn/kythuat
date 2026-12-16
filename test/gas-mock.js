@@ -60,10 +60,19 @@ function makeEnv() {
   const ss = { getSheetByName: n => sheets[n] || null, insertSheet: n => (sheets[n] = new Sheet(n)) };
   const cb = {}; const ss2 = { getId: () => 'CB1', getSheetByName: n => cb[n] || null, insertSheet: n => (cb[n] = new Sheet(n)),
     getSheets: () => Object.values(cb), deleteSheet: () => {} };
+  // Sheet công bố của các bộ phận khác: CB2, CB3… (CB1 là của Kỹ thuật như cũ)
+  const cbs = { CB1: { ss: ss2, sheets: cb } };
+  const taoCB = (ten) => {
+    const id = 'CB' + (Object.keys(cbs).length + 1), sh = {};
+    cbs[id] = { ten, sheets: sh, ss: { getId: () => id, getSheetByName: n => sh[n] || null, insertSheet: n => (sh[n] = new Sheet(n)),
+      getSheets: () => Object.values(sh), deleteSheet: () => {} } };
+    return cbs[id].ss;
+  };
+  let daTaoCB1 = false;
   const pad = n => ('0' + n).slice(-2);
   const RealDate = Date;
   const env = {
-    SpreadsheetApp: { BorderStyle: { SOLID: 'solid' }, getActive: () => ss, openById: id => (id === 'CB1' ? ss2 : ss), create: () => ss2,
+    SpreadsheetApp: { BorderStyle: { SOLID: 'solid' }, getActive: () => ss, openById: id => (cbs[id] ? cbs[id].ss : ss), create: (ten) => { if (!daTaoCB1) { daTaoCB1 = true; cbs.CB1.ten = ten; return ss2; } return taoCB(ten); },
       newDataValidation: () => ({ requireValueInList() { return this; }, setAllowInvalid() { return this; }, build() { return {}; } }) },
     ScriptApp: { getProjectTriggers: () => [], deleteTrigger() {}, newTrigger: () => { const b = { timeBased: () => b, everyDays: () => b, atHour: () => b, inTimezone: () => b, create: () => { env._triggers++; } }; return b; } },
     CacheService: { getScriptCache: () => ({ get: k => (k in cache ? cache[k] : null), put: (k, v) => { cache[k] = v; }, remove: k => { delete cache[k]; } }) },
@@ -83,8 +92,11 @@ function makeEnv() {
     },
     DriveApp: {
       getFolderById: id => { if (id !== 'F1') throw new Error('no'); return env._folder; },
-      createFolder: () => env._folder
+      createFolder: () => env._folder,
+      getFileById: id => ({ setSharing: (a, p) => { env._chiaSe.push([id, a, p]); } }),
+      Access: { ANYONE_WITH_LINK: 'ANYONE_WITH_LINK' }, Permission: { VIEW: 'VIEW' }
     },
+    _chiaSe: [],
     _folder: { getId: () => 'F1', createFile: b => { files.push(b); return { getUrl: () => 'https://drive.google.com/file/d/' + b.name }; } },
     UrlFetchApp: { fetch: (u, o) => { fetches.push({ u, o });
       const body = /generativelanguage/.test(u) ? JSON.stringify({ candidates: [{ content: { parts: [{ text: JSON.stringify(env._gemini || { hanh_dong: 'khong_ro' }) }] } }] }) : /getFile/.test(u) ? '{"ok":true,"result":{"file_path":"photos/a.jpg"}}' : /getMe/.test(u) ? '{"ok":true,"result":{"username":"Eco_kythuat_bot"}}' : '{"ok":true,"result":[]}';
@@ -95,7 +107,7 @@ function makeEnv() {
   };
   vm.createContext(env);
   vm.runInContext(fs.readFileSync(__dirname + '/../apps-script/Code.gs', 'utf8'), env);
-  env._sheets = sheets; env._cb = cb; env._props = props; env._cache = cache; env._files = files; env._fetches = fetches;
+  env._sheets = sheets; env._cb = cb; env._cbs = cbs; env._props = props; env._cache = cache; env._files = files; env._fetches = fetches;
   return env;
 }
 module.exports = { makeEnv };

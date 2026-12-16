@@ -44,7 +44,7 @@ const COT = {
                   ['heThong', 'Hệ thống'], ['noiDung', 'Nội dung'], ['muc', 'Mức độ'], ['phanLoai', 'Phân loại'],
                   ['donVi', 'Đơn vị xử lý'], ['giaoCho', 'Người được giao'], ['han', 'Hạn xử lý'], ['trangThai', 'Trạng thái'],
                   ['ketQua', 'Kết quả xử lý'], ['anhTruoc', 'Ảnh trước'], ['anhSau', 'Ảnh sau'], ['nguoiTao', 'Người tạo'],
-                  ['capNhat', 'Cập nhật lúc'], ['xongLuc', 'Hoàn thành lúc'], ['lienKet', 'Liên kết']],
+                  ['capNhat', 'Cập nhật lúc'], ['xongLuc', 'Hoàn thành lúc'], ['lienKet', 'Liên kết'], ['boPhan', 'Bộ phận']],
   'Mẫu kiểm tra':[['ma', 'Mã'], ['apDung', 'Áp dụng cho'], ['cum', 'Cụm / Phòng'], ['noiDung', 'Nội dung kiểm tra'], ['kieu', 'Kiểu'],
                   ['donViDo', 'Đơn vị'], ['min', 'Ngưỡng dưới'], ['max', 'Ngưỡng trên'], ['tanSuat', 'Tần suất'], ['dangDung', 'Đang dùng']],
   'Tuần tra':    [['luot', 'Mã lượt'], ['luc', 'Thời gian'], ['ngay', 'Ngày'], ['ca', 'Ca'], ['khu', 'Khu vực'], ['cum', 'Cụm / Phòng'],
@@ -78,7 +78,11 @@ const MAC_DINH = {
   'Giờ gửi nhắc việc hằng ngày': 7,
   'Link trang': '',
   'Báo phiếu sắp đến hạn (ngày)': 2,
-  'Bot nghe tin thoại trong nhóm': 'Không'
+  'Bot nghe tin thoại trong nhóm': 'Không',
+  'Nhân sự CSKH': '',
+  'Nhân sự An ninh': '',
+  'Nhân sự Vệ sinh môi trường': '',
+  'Nhân sự Cây xanh': ''
 };
 
 /** Từ điển nội bộ mẫu – BQL sửa/bổ sung trong trang tính "Từ điển" hoặc bằng lệnh /tu. */
@@ -108,9 +112,75 @@ const HE_THONG = ['Điện', 'Cấp thoát nước / Bơm', 'PCCC', 'Thang máy'
   'Thông gió / Điều hòa', 'Kiến trúc / Hoàn thiện', 'Cửa / Khóa', 'Khác'];
 const MUC = ['Khẩn', 'Cao', 'Thường'];
 const PHAN_LOAI = ['Chưa xác định', 'Bảo hành', 'Bảo trì', 'Vận hành'];
-const DON_VI = ['Nội bộ KT', 'Nhà thầu bảo hành', 'Đơn vị bảo trì thuê ngoài', 'Chủ đầu tư', 'Cư dân tự xử lý'];
+const DON_VI = ['Nội bộ KT', 'Nhà thầu bảo hành', 'Đơn vị bảo trì thuê ngoài', 'Chủ đầu tư', 'Cư dân tự xử lý', 'Nội bộ bộ phận'];
 const TT_PHIEU = ['Mới', 'Đã giao', 'Đang xử lý', 'Chờ nhà thầu / vật tư', 'Hoàn thành', 'Hủy'];
 const TT_MO = ['Mới', 'Đã giao', 'Đang xử lý', 'Chờ nhà thầu / vật tư'];
+
+/** Các bộ phận dùng chung bot. Mã phiếu = ma + yyMMdd + '-nnn' (KT261217-001, CSKH261217-001…).
+ *  Mỗi bộ phận có bảng tồn đọng công bố riêng: thuộc tính CONG_BO_ID / CONG_BO_LINK (Kỹ thuật),
+ *  CONG_BO_ID_<ma> / CONG_BO_LINK_<ma> (bộ phận khác) – tạo bằng hàm taoBangCongBoCacBoPhan. */
+const BO_PHAN = [
+  { ma: 'KT', ten: 'Kỹ thuật', tenDai: 'Phòng Kỹ thuật', goi: 'botkt',
+    moTa: 'điện, nước, bơm, PCCC, thang máy, máy phát, chiếu sáng, camera/ELV, cửa, hoàn thiện…' },
+  { ma: 'CSKH', ten: 'CSKH', tenDai: 'Bộ phận Chăm sóc khách hàng (CSKH)', goi: 'botcskh',
+    moTa: 'phản ánh, yêu cầu, khiếu nại của cư dân; thông báo; hồ sơ, thủ tục, đăng ký thẻ, thi công nội thất, phí dịch vụ…' },
+  { ma: 'AN', ten: 'An ninh', tenDai: 'Bộ phận An ninh', goi: 'botan',
+    moTa: 'trực gác, tuần tra, ra vào, xe và bãi đỗ, thẻ, sự cố an ninh, trật tự, hỗ trợ PCCC và cứu hộ…' },
+  { ma: 'VSMT', ten: 'Vệ sinh môi trường', tenDai: 'Bộ phận Vệ sinh môi trường (VSMT)', goi: 'botvsmt',
+    moTa: 'vệ sinh khu vực chung, rác và thu gom, phòng rác, côn trùng, khử khuẩn, nhà vệ sinh công cộng…' },
+  { ma: 'CX', ten: 'Cây xanh', tenDai: 'Bộ phận Cây xanh', goi: 'botcx',
+    moTa: 'tưới, cắt tỉa, trồng thay cây, bón phân, sâu bệnh, thảm cỏ, cảnh quan, hệ thống tưới…' }
+];
+const KHU_CHUNG = 'Toàn dự án';   // khu cho việc không gắn tòa/khu cụ thể (chỉ bộ phận ngoài Kỹ thuật)
+
+function boPhan(ma) { return BO_PHAN.find(b => b.ma === ma) || BO_PHAN[0]; }
+/** Bộ phận của một phiếu: cột Bộ phận, không có thì đoán theo đầu mã (phiếu cũ trống cột = Kỹ thuật). */
+function bpCua(r) {
+  const t = String(r && r.boPhan || '');
+  const b = t && BO_PHAN.find(x => x.ten === t || x.ma === t);
+  return b || bpTuMa(r && r.ma);
+}
+function bpTuMa(ma) {
+  const m = /^([A-Z]+)\d{6}-\d{3}$/.exec(String(ma || '').toUpperCase());
+  return (m && BO_PHAN.find(b => b.ma === m[1])) || BO_PHAN[0];
+}
+/** Tên bộ phận gõ trong lệnh (kt, cskh, an, an ninh, vsmt, cx, cây xanh…) → bộ phận hoặc null. */
+function docBoPhan(x) {
+  if (/\d/.test(String(x || ''))) return null;   // CX33, AN2… là mã căn/vị trí, không phải bộ phận
+  const k = khongDau(x).toLowerCase().replace(/[^a-z]/g, '');
+  const map = { kt: 'KT', kythuat: 'KT', botkt: 'KT', cskh: 'CSKH', botcskh: 'CSKH', an: 'AN', anninh: 'AN', baove: 'AN', botan: 'AN',
+    vsmt: 'VSMT', vesinh: 'VSMT', vesinhmoitruong: 'VSMT', moitruong: 'VSMT', botvsmt: 'VSMT', cx: 'CX', cayxanh: 'CX', botcx: 'CX', bocx: 'CX' };
+  return map[k] ? boPhan(map[k]) : null;
+}
+/** Tiền tố gọi bot ở đầu tin → { bp, con: phần còn lại } hoặc null.
+ *  botkt / bot / kt → Kỹ thuật; botcskh, botan, botvsmt, botcx (cả "bocx"); cũng nhận "bot cskh", "bot an ninh"… */
+function docTienTo(text) {
+  const s = String(text || '');
+  const m = /^\s*(botcskh|botvsmt|botkt|botcx|bocx|botan|bot\s+(?:cskh|vsmt|cx|kt|an\s+ninh)|bot|kt)\b[\s,:.\-]*/i.exec(khongDau(s));
+  if (!m) return null;
+  const tag = m[1].toLowerCase().replace(/\s+/g, '');
+  const bp = tag === 'bot' || tag === 'kt' ? BO_PHAN[0] : docBoPhan(tag.replace(/ninh$/, '')) || BO_PHAN[0];
+  return { bp: bp, con: s.slice(m[0].length).trim() };
+}
+/** Mã ngắn để hiển thị: KT261208-003 → 1208-003 (như cũ); CSKH261217-001 → CSKH1217-001. */
+function maNgan(ma) {
+  const m = /^([A-Z]+)\d{2}(\d{4}-\d{3})$/.exec(String(ma || ''));
+  return m ? (m[1] === 'KT' ? m[2] : m[1] + m[2]) : String(ma || '');
+}
+const RE_MA = new RegExp('\\b(?:' + BO_PHAN.map(b => b.ma).join('|') + ')\\d{6}-\\d{3}\\b');
+/** Khu hợp lệ cho bộ phận: Kỹ thuật giữ nguyên danh sách khu; bộ phận khác có thêm "Toàn dự án". */
+function khuHopLe(bp) {
+  const ds = dsKhu();
+  return (!bp || bp.ma === 'KT' || ds.indexOf(KHU_CHUNG) >= 0) ? ds : ds.concat([KHU_CHUNG]);
+}
+/** Che số điện thoại, số CCCD trước khi gửi ra AI (gói Gemini miễn phí có thể dùng nội dung để cải tiến). */
+function cheSo(s) {
+  return String(s || '').replace(/(?:\+?84|0)(?:[\s.]?\d){9}\b/g, '[SĐT]').replace(/\b\d{12}\b/g, '[CCCD]');
+}
+function nhanSuBoPhan(bp) {
+  if (bp.ma === 'KT') return docBang('Nhân viên').filter(r => r.ma && r.trangThai !== 'Nghỉ việc').map(r => r.ten);
+  return dsTach(cauHinh()['Nhân sự ' + bp.ten]);
+}
 const LOAI_CC = ['An toàn điện', 'PCCC & CNCH', 'Làm việc trên cao', 'An toàn vệ sinh lao động', 'Vận hành thang máy',
   'Vận hành thiết bị áp lực', 'Vận hành máy phát', 'Sơ cấp cứu', 'Khác'];
 
@@ -196,7 +266,7 @@ function doGet() {
 
 /** Chạy một lần sau khi dán code: tạo trang tính, dữ liệu mẫu, tài khoản quản lý đầu tiên, lịch nhắc hằng ngày. */
 function caiDat() {
-  Object.keys(COT).forEach(ten => taoSheet(ten));
+  Object.keys(COT).forEach(ten => { taoSheet(ten); boSungCot(ten); });
   const ch = sheet('Cấu hình');
   const daCo = docBang('Cấu hình').map(r => r.khoa);
   Object.keys(MAC_DINH).forEach(k => { if (daCo.indexOf(k) < 0) ch.appendRow([k, MAC_DINH[k]]); });
@@ -242,12 +312,20 @@ function datValidation() {
   ds('Phiếu việc', 'trangThai', TT_PHIEU);
   ds('Phiếu việc', 'muc', MUC);
   ds('Phiếu việc', 'phanLoai', PHAN_LOAI);
+  ds('Phiếu việc', 'boPhan', BO_PHAN.map(b => b.ten));
   ds('Mẫu kiểm tra', 'kieu', ['Đạt/Không', 'Số']);
   ds('Mẫu kiểm tra', 'dangDung', ['Có', 'Không']);
   ds('Kế hoạch bảo trì', 'dangDung', ['Có', 'Không']);
   ds('Chứng chỉ', 'loai', LOAI_CC);
   ds('Telegram', 'vaiTro', ['Quản lý', 'Nhân viên']);
   ds('Telegram', 'trangThai', ['Được phép', 'Chờ duyệt', 'Khóa']);
+}
+
+/** Trang tính đã có từ bản cũ: thêm tiêu đề các cột mới vào cuối dòng 1 (không xê dịch cột cũ). */
+function boSungCot(ten) {
+  const s = sheet(ten), h = COT[ten].map(c => c[1]);
+  const cu = s.getRange(1, 1, 1, h.length).getDisplayValues()[0];
+  h.forEach((t, i) => { if (!String(cu[i] || '').trim()) s.getRange(1, i + 1).setValue(t).setFontWeight('bold').setBackground('#e6f0ea'); });
 }
 
 function taoSheet(ten) {
@@ -354,7 +432,7 @@ function dulieuBoot() {
 function tongQuan(token) {
   nguoiDung(token);
   const c = cauHinh(), nay = homNay(), bayGio = ngayGio(new Date());
-  const phieu = docBang('Phiếu việc').filter(r => r.ma);
+  const phieu = docBang('Phiếu việc').filter(r => r.ma && bpCua(r).ma === 'KT');   // trang web là của Phòng Kỹ thuật
   const mo = phieu.filter(r => TT_MO.indexOf(r.trangThai) >= 0);
   const quaHan = mo.filter(r => r.han && r.han < bayGio);
   const theoKhu = {};
@@ -507,7 +585,7 @@ function phieuDs(token, loc) {
   loc = loc || {};
   const tu = congNgay(homNay(), -(Number(loc.soNgay) || 60));
   const bayGio = ngayGio(new Date());
-  return docBang('Phiếu việc').filter(r => r.ma && (TT_MO.indexOf(r.trangThai) >= 0 || r.taoLuc.slice(0, 10) >= tu))
+  return docBang('Phiếu việc').filter(r => r.ma && bpCua(r).ma === 'KT' && (TT_MO.indexOf(r.trangThai) >= 0 || r.taoLuc.slice(0, 10) >= tu))
     .map(r => { const o = sach(r); o.quaHan = TT_MO.indexOf(r.trangThai) >= 0 && r.han && r.han < bayGio; return o; })
     .sort((a, b) => a.taoLuc < b.taoLuc ? 1 : -1);
 }
@@ -519,38 +597,41 @@ function phieuTao(token, d) {
 
 function taoPhieuNoiBo(nguoi, d, opt) {
   opt = opt || {};
+  const bp = boPhan(d.boPhan || 'KT');
+  const laKT = bp.ma === 'KT';
   const khu = chu(d.khu, 30);
-  if (dsKhu().indexOf(khu) < 0) loi('Vui lòng chọn khu vực.');
+  if (khuHopLe(bp).indexOf(khu) < 0) loi('Vui lòng chọn khu vực.');
   const noiDung = chu(d.noiDung, 2000);
   if (noiDung.length < 5) loi('Vui lòng ghi nội dung công việc / sự cố.');
   const heThong = HE_THONG.indexOf(d.heThong) >= 0 ? d.heThong : 'Khác';
   const muc = MUC.indexOf(d.muc) >= 0 ? d.muc : 'Thường';
-  const nguon = NGUON.indexOf(d.nguon) >= 0 ? d.nguon : 'Nội bộ KT';
+  const nguon = NGUON.indexOf(d.nguon) >= 0 ? d.nguon : laKT ? 'Nội bộ KT' : 'Ban quản lý';
   const phanLoai = PHAN_LOAI.indexOf(d.phanLoai) >= 0 ? d.phanLoai : 'Chưa xác định';
-  const donVi = DON_VI.indexOf(d.donVi) >= 0 ? d.donVi : 'Nội bộ KT';
+  const donVi = DON_VI.indexOf(d.donVi) >= 0 ? d.donVi : laKT ? 'Nội bộ KT' : 'Nội bộ bộ phận';
   const giaoCho = chu(d.giaoCho, 120);
   const now = new Date();
   const gio = Number(cauHinh()['Hạn xử lý ' + muc + ' (giờ)']) || { 'Khẩn': 4, 'Cao': 24, 'Thường': 72 }[muc];
   const han = chuanNgayGio(d.han) || ngayGio(new Date(now.getTime() + gio * 3600e3));
   const anh = luuAnh(d.anh, 'truoc').concat(Array.isArray(d.anhUrl) ? d.anhUrl : []);
   const kq = voiKhoa(() => {
-    const ma = taoMaPhieu();
+    const ma = taoMaPhieu(bp);
     const o = { ma: ma, taoLuc: ngayGio(now), nguon: nguon, khu: khu, viTri: chu(d.viTri, 120), heThong: heThong, noiDung: noiDung,
       muc: muc, phanLoai: phanLoai, donVi: donVi, giaoCho: giaoCho, han: han, trangThai: giaoCho ? 'Đã giao' : 'Mới',
-      ketQua: '', anhTruoc: anh.join('\n'), anhSau: '', nguoiTao: nguoi, capNhat: ngayGio(now), xongLuc: '', lienKet: chu(d.lienKet, 120) };
+      ketQua: '', anhTruoc: anh.join('\n'), anhSau: '', nguoiTao: nguoi, capNhat: ngayGio(now), xongLuc: '', lienKet: chu(d.lienKet, 120),
+      boPhan: bp.ten };
     themDong('Phiếu việc', o);
     ghiNhatKy(nguoi, 'Tạo phiếu', ma + ' – ' + khu + ' – ' + noiDung.slice(0, 80));
-    if (!opt.imLang) baoTelegram((muc === 'Khẩn' ? '🚨' : muc === 'Cao' ? '🟠' : '🛠') + ' <b>Phiếu mới ' + e(ma) + '</b> · ' + e(muc) + '\n' +
+    if (!opt.imLang) baoTelegram((muc === 'Khẩn' ? '🚨' : muc === 'Cao' ? '🟠' : '🛠') + ' <b>Phiếu mới ' + e(ma) + '</b> · ' + e(muc) + (laKT ? '' : ' · ' + e(bp.ten)) + '\n' +
       e(khu) + (o.viTri ? ' – ' + e(o.viTri) : '') + ' · ' + e(heThong) + '\n' + e(noiDung) +
       '\nGiao: ' + e(giaoCho || 'chưa giao') + ' · Hạn: ' + e(hienNgayGio(han)) + '\nNgười tạo: ' + e(nguoi) + linkTrang('phieu=' + ma));
     return sach(o);
   });
-  if (!opt.khongCongBo) capNhatCongBo();
+  if (!opt.khongCongBo) capNhatCongBo(bp.ma);
   return kq;
 }
 
-function taoMaPhieu() {
-  const pre = 'KT' + Utilities.formatDate(new Date(), TZ, 'yyyyMMdd').slice(2) + '-';
+function taoMaPhieu(bp) {
+  const pre = (bp || BO_PHAN[0]).ma + Utilities.formatDate(new Date(), TZ, 'yyyyMMdd').slice(2) + '-';
   const s = sheet('Phiếu việc');
   let n = 0;
   if (s.getLastRow() > 1) s.getRange(2, 1, s.getLastRow() - 1, 1).getDisplayValues().forEach(r => {
@@ -576,7 +657,7 @@ function capNhatPhieuNoiBo(nguoi, ma, u, opt) {
   if (tt === 'Hủy' && !chu(u.ketQua !== undefined ? u.ketQua : r.ketQua, 2000)) loi('Vui lòng ghi lý do hủy phiếu ở ô kết quả.');
   ['giaoCho', 'ketQua', 'viTri'].forEach(k => { if (u[k] !== undefined) r[k] = chu(u[k], k === 'ketQua' ? 2000 : 120); });
   if (u.noiDung !== undefined && chu(u.noiDung, 2000).length >= 3) r.noiDung = chu(u.noiDung, 2000);
-  if (u.khu !== undefined && dsKhu().indexOf(u.khu) >= 0) r.khu = u.khu;
+  if (u.khu !== undefined && khuHopLe(bpCua(r)).indexOf(u.khu) >= 0) r.khu = u.khu;
   if (u.muc !== undefined && MUC.indexOf(u.muc) >= 0) r.muc = u.muc;
   if (u.phanLoai !== undefined && PHAN_LOAI.indexOf(u.phanLoai) >= 0) r.phanLoai = u.phanLoai;
   if (u.donVi !== undefined && DON_VI.indexOf(u.donVi) >= 0) r.donVi = u.donVi;
@@ -586,6 +667,7 @@ function capNhatPhieuNoiBo(nguoi, ma, u, opt) {
   if (anh.length) r.anhSau = (r.anhSau ? r.anhSau + '\n' : '') + anh.join('\n');
   r.trangThai = (tt === 'Mới' && r.giaoCho) ? 'Đã giao' : tt;
   r.capNhat = ngayGio(new Date());
+  if (!r.boPhan) r.boPhan = bpCua(r).ten;
   if (r.trangThai === 'Hoàn thành' && !r.xongLuc) r.xongLuc = r.capNhat;
   if (r.trangThai !== 'Hoàn thành') r.xongLuc = '';
   voiKhoa(() => ghiDong('Phiếu việc', r._r, r));
@@ -594,11 +676,12 @@ function capNhatPhieuNoiBo(nguoi, ma, u, opt) {
   if (u.ketQua && u.ketQua !== cu.ketQua) doi.push('kết quả: ' + chu(u.ketQua, 80));
   ghiNhatKy(nd.ten, 'Cập nhật phiếu', ma + ' | ' + doi.join('; '));
   if (!opt.imLang && cu.trangThai !== r.trangThai && (r.trangThai === 'Hoàn thành' || r.trangThai === 'Chờ nhà thầu / vật tư' || r.trangThai === 'Hủy')) {
-    baoTelegram((r.trangThai === 'Hoàn thành' ? '✅' : r.trangThai === 'Hủy' ? '⛔' : '⏳') + ' <b>' + e(ma) + '</b> → ' + e(r.trangThai) + '\n' +
+    baoTelegram((r.trangThai === 'Hoàn thành' ? '✅' : r.trangThai === 'Hủy' ? '⛔' : '⏳') + ' <b>' + e(ma) + '</b> → ' + e(r.trangThai) +
+      (bpCua(r).ma === 'KT' ? '' : ' · ' + e(bpCua(r).ten)) + '\n' +
       e(r.khu) + (r.viTri ? ' – ' + e(r.viTri) : '') + ': ' + e(r.noiDung.slice(0, 160)) + (r.ketQua ? '\nKết quả: ' + e(r.ketQua) : '') +
       '\nCập nhật: ' + e(nd.ten));
   }
-  if (!opt.khongCongBo) capNhatCongBo();
+  if (!opt.khongCongBo) capNhatCongBo(bpCua(r).ma);
   return sach(r);
 }
 
@@ -811,23 +894,23 @@ function caiNhacHangNgay() {
   ScriptApp.newTrigger('nhacHangNgay').timeBased().everyDays(1).atHour(gio).inTimezone(TZ).create();
 }
 
-/** Chạy tự động mỗi sáng: gửi Telegram tổng hợp việc quá hạn / đến hạn. */
+/** Chạy tự động mỗi sáng: gửi Telegram tổng hợp việc quá hạn / đến hạn (Kỹ thuật như cũ, rồi từng bộ phận khác). */
 function nhacHangNgay() {
   const nay = homNay(), bayGio = ngayGio(new Date());
-  const mo = docBang('Phiếu việc').filter(r => TT_MO.indexOf(r.trangThai) >= 0);
+  const moTat = docBang('Phiếu việc').filter(r => r.ma && TT_MO.indexOf(r.trangThai) >= 0);
+  const mo = moTat.filter(r => bpCua(r).ma === 'KT');
   const quaHan = mo.filter(r => r.han && r.han < bayGio).sort((a, b) => a.han < b.han ? -1 : 1);
   const bt = trangThaiBaoTri().filter(r => r.tinhTrang === 'Quá hạn' || r.tinhTrang === 'Sắp đến hạn');
   const cc = chungChiSapHet();
+  const dongViec = (r, i) => (i + 1) + '. ' + r.khu + (r.viTri ? ' – ' + r.viTri : '') + ': ' + r.noiDung.slice(0, 90) +
+    ' (trễ ' + Math.max(ngayCach(r.han.slice(0, 10), nay), 1) + ' ngày)';
 
   // Gọn, không mã phiếu, không tên người làm; cả khối nằm trong <pre> để chạm là chép được
   const p = ['NHẮC VIỆC KỸ THUẬT ' + hienNgay(nay),
     'Đang mở: ' + mo.length + ' · Quá hạn: ' + quaHan.length];
   if (quaHan.length) {
     p.push('', 'VIỆC QUÁ HẠN');
-    quaHan.slice(0, 20).forEach((r, i) => {
-      const tre = ngayCach(r.han.slice(0, 10), nay);
-      p.push((i + 1) + '. ' + r.khu + (r.viTri ? ' – ' + r.viTri : '') + ': ' + r.noiDung.slice(0, 90) + ' (trễ ' + Math.max(tre, 1) + ' ngày)');
-    });
+    quaHan.slice(0, 20).forEach((r, i) => p.push(dongViec(r, i)));
     if (quaHan.length > 20) p.push('… và ' + (quaHan.length - 20) + ' việc khác');
   }
   if (bt.length) {
@@ -840,7 +923,19 @@ function nhacHangNgay() {
     cc.slice(0, 10).forEach((r, i) => p.push((i + 1) + '. ' + r.ten + ' – ' + r.loai + ' (' +
       (r.conNgay < 0 ? 'đã hết ' + (-r.conNgay) + ' ngày' : 'còn ' + r.conNgay + ' ngày') + ')'));
   }
-  baoTelegram('☀️ <pre>' + e(p.join('\n')) + '</pre>' + linkCongBo());
+  // Các bộ phận khác: chỉ hiện bộ phận đang có việc mở
+  BO_PHAN.slice(1).forEach(bp => {
+    const m = moTat.filter(r => bpCua(r).ma === bp.ma);
+    if (!m.length) return;
+    const qh = m.filter(r => r.han && r.han < bayGio).sort((a, b) => a.han < b.han ? -1 : 1);
+    p.push('', '— ' + bp.ten.toUpperCase() + ' — Đang mở: ' + m.length + ' · Quá hạn: ' + qh.length);
+    qh.slice(0, 10).forEach((r, i) => p.push(dongViec(r, i)));
+    if (qh.length > 10) p.push('… và ' + (qh.length - 10) + ' việc khác');
+  });
+  // Telegram tối đa 4096 ký tự: cắt theo dòng để không vỡ thẻ <pre>
+  let than = e(p.join('\n'));
+  if (than.length > 3000) than = than.slice(0, than.lastIndexOf('\n', 3000)) + '\n…(xem đủ trong bảng tồn đọng)';
+  baoTelegram('☀️ <pre>' + than + '</pre>' + linkCongBo());
   capNhatCongBo();
 }
 
@@ -883,15 +978,27 @@ function ketNoiTelegram() {
 const COT_CB = ['STT', 'Mã phiếu', 'Phân khu', 'Vị trí / Hạng mục', 'Nội dung công việc', 'Mức độ ưu tiên', 'Thời gian hoàn thành',
   'Trạng thái', 'Cảnh báo tiến độ', 'Người phụ trách', 'Kết quả / Ghi chú', 'Cập nhật lúc'];
 
-/** Ghi lại bảng tồn đọng trong Sheet công bố (ID ở thuộc tính CONG_BO_ID): phiếu đang mở + phiếu xong/hủy trong 7 ngày. */
-function capNhatCongBo() {
+function khoaCongBo(bp, loai) { return 'CONG_BO_' + loai + (bp.ma === 'KT' ? '' : '_' + bp.ma); }
+
+/** Ghi lại bảng tồn đọng công bố của từng bộ phận: phiếu đang mở + phiếu xong/hủy trong 7 ngày.
+ *  chon: mã bộ phận ('CSKH') hoặc danh sách mã; bỏ trống = mọi bộ phận đã có bảng. */
+function capNhatCongBo(chon) {
+  const props = PropertiesService.getScriptProperties();
+  const ds0 = chon ? (Array.isArray(chon) ? chon : [chon]) : BO_PHAN.map(b => b.ma);
+  const bps = BO_PHAN.filter(b => ds0.indexOf(b.ma) >= 0 && props.getProperty(khoaCongBo(b, 'ID')));
+  if (!bps.length) return;
+  let tat;
   try {
-    const id = PropertiesService.getScriptProperties().getProperty('CONG_BO_ID');
-    if (!id) return;
+    const tu = congNgay(homNay(), -7);
+    tat = docBang('Phiếu việc').filter(r => r.ma && (TT_MO.indexOf(r.trangThai) >= 0 || (r.capNhat || '').slice(0, 10) >= tu));
+  } catch (err) { Logger.log('Công bố lỗi: ' + err); return; }
+  bps.forEach(bp => veCongBo(props.getProperty(khoaCongBo(bp, 'ID')), bp, tat.filter(r => bpCua(r).ma === bp.ma)));
+}
+
+function veCongBo(id, bp, ds) {
+  try {
     const ss = SpreadsheetApp.openById(id), nay = homNay(), bayGio = ngayGio(new Date());
     const sap = Number(cauHinh()['Báo phiếu sắp đến hạn (ngày)']) || 2;
-    const tu = congNgay(nay, -7);
-    const ds = docBang('Phiếu việc').filter(r => r.ma && (TT_MO.indexOf(r.trangThai) >= 0 || (r.capNhat || '').slice(0, 10) >= tu));
     const canhBao = r => {
       if (r.trangThai === 'Hoàn thành') return 'Đã xong';
       if (r.trangThai === 'Hủy') return 'Đã hủy';
@@ -928,7 +1035,7 @@ function capNhatCongBo() {
       kieu.push({ loai: 'nhom', nhom: k });
       nh.forEach(r => {
         stt++;
-        bangCB.push([stt, r.ma.slice(4), r.khu, r.viTri, r.noiDung, r.muc, r.han ? hienNgay(r.han.slice(0, 10)).slice(0, 5) : '',
+        bangCB.push([stt, maNgan(r.ma), r.khu, r.viTri, r.noiDung, r.muc, r.han ? hienNgay(r.han.slice(0, 10)).slice(0, 5) : '',
           tienDo(r), ttHien(r.trangThai), r.giaoCho || 'chưa giao', r.ketQua,
           String(r.capNhat).slice(0, 10) === nay ? String(r.capNhat).slice(11, 16) : hienNgay(String(r.capNhat).slice(0, 10)).slice(0, 5)]
           .map(v => typeof v === 'number' ? v : txt(v)));
@@ -943,10 +1050,10 @@ function capNhatCongBo() {
     const quaHan = ds2.filter(r => r.cb === 'Quá hạn').length;
     const demNhom = k => ds2.filter(r => r.cb === k).length;
     const D0 = 5;   // dòng tiêu đề cột
-    s.getRange(1, 1, 3, 1).setValues([['CÔNG VIỆC TỒN ĐỌNG – PHÒNG KỸ THUẬT SUG'],
+    s.getRange(1, 1, 3, 1).setValues([['CÔNG VIỆC TỒN ĐỌNG – ' + bp.tenDai.toUpperCase().replace(/ \(.*\)$/, '') + ' SUG'],
       [txt('🔴 Quá hạn: ' + demNhom('Quá hạn') + '     🟡 Sắp đến hạn: ' + demNhom('Sắp đến hạn') + '     🔵 Trong hạn: ' + (demNhom('Trong hạn') + demNhom('Chưa đặt hạn')) +
         '     ✅ Xong 7 ngày: ' + demNhom('Đã xong') + '     ·  Tổng đang mở: ' + mo.length)],
-      [txt('Cập nhật tự động ' + hienNgayGio(bayGio) + '  ·  Nguồn: app Kỹ thuật SUG / nhóm Telegram "Eco Phòng Kỹ Thuật"')]]);
+      [txt('Cập nhật tự động ' + hienNgayGio(bayGio) + '  ·  Nguồn: ' + (bp.ma === 'KT' ? 'app Kỹ thuật SUG / ' : '') + 'nhóm Telegram "Eco Phòng Kỹ Thuật"')]]);
     s.getRange(1, 1).setFontWeight('bold').setFontSize(15).setFontColor('#1d6b4f');
     s.getRange(2, 1).setFontWeight('bold').setFontSize(11);
     s.getRange(3, 1).setFontColor('#757575').setFontSize(9);
@@ -991,36 +1098,55 @@ function capNhatCongBo() {
     const cbAll = ds.map(canhBao);
     const bang = [['THỐNG KÊ TỔNG HỢP CÔNG VIỆC TỒN ĐỌNG', '', '', ''], [txt('Cập nhật: ' + hienNgayGio(bayGio)), '', '', ''], ['', '', '', ''],
       ['Phân khu', 'Đang mở', 'Quá hạn', 'Xong trong 7 ngày']];
-    ['Cao tầng', 'Thấp tầng'].forEach(pk => {
-      const thuoc = r => (/^W\d|^Cao tầng/i.test(r.khu) ? 'Cao tầng' : 'Thấp tầng') === pk;
+    const phanKhu = r => /^W\d|^Cao tầng/i.test(r.khu) ? 'Cao tầng' : r.khu === KHU_CHUNG ? KHU_CHUNG : 'Thấp tầng';
+    ['Cao tầng', 'Thấp tầng', KHU_CHUNG].filter(pk => pk !== KHU_CHUNG || ds.some(r => phanKhu(r) === pk)).forEach(pk => {
+      const thuoc = r => phanKhu(r) === pk;
       bang.push([pk, dem(r => thuoc(r) && TT_MO.indexOf(r.trangThai) >= 0), dem(r => thuoc(r) && canhBao(r) === 'Quá hạn'),
         dem(r => thuoc(r) && r.trangThai === 'Hoàn thành')]);
     });
     bang.push(['Tổng cộng', mo.length, quaHan, dem(r => r.trangThai === 'Hoàn thành')], ['', '', '', ''], ['Mức độ (việc đang mở)', 'Số lượng', '', '']);
+    const tieuDe = [4, bang.length];
     MUC.forEach(m => bang.push([m, dem(r => TT_MO.indexOf(r.trangThai) >= 0 && r.muc === m), '', '']));
     bang.push(['', '', '', ''], ['Cảnh báo tiến độ', 'Số lượng', '', '']);
+    tieuDe.push(bang.length);
     ['Quá hạn', 'Sắp đến hạn', 'Trong hạn', 'Chưa đặt hạn', 'Đã xong'].forEach(c => bang.push([c, cbAll.filter(x => x === c).length, '', '']));
     t.getRange(1, 1, bang.length, 4).setValues(bang);
     t.getRange(1, 1).setFontWeight('bold').setFontSize(14);
     t.setColumnWidth(1, 200);
-    [4, 10, 15].forEach(r => t.getRange(r, 1, 1, 4).setFontWeight('bold').setBackground('#e6f0ea'));
-  } catch (err) { Logger.log('Công bố lỗi: ' + err); }
+    tieuDe.forEach(r => t.getRange(r, 1, 1, 4).setFontWeight('bold').setBackground('#e6f0ea'));
+  } catch (err) { Logger.log('Công bố ' + bp.ma + ' lỗi: ' + err); }
 }
 
-/** Chạy một lần: tạo Google Sheet công bố riêng (không chứa dữ liệu cá nhân), rồi công bố lên web bằng tay. */
-function taoBangCongBo() {
+/** Chạy một lần: tạo Google Sheet công bố riêng (không chứa dữ liệu cá nhân), rồi công bố lên web bằng tay.
+ *  maBP bỏ trống = Kỹ thuật (như cũ). */
+function taoBangCongBo(maBP) {
+  const bp = boPhan(maBP || 'KT');
   const props = PropertiesService.getScriptProperties();
-  let id = props.getProperty('CONG_BO_ID');
+  let id = props.getProperty(khoaCongBo(bp, 'ID'));
+  let moi = false;
   if (!id) {
-    const ss = SpreadsheetApp.create('Công việc tồn đọng – Kỹ thuật SUG (công bố)');
+    const ss = SpreadsheetApp.create('Công việc tồn đọng – ' + bp.ten + ' SUG (công bố)');
     id = ss.getId();
-    props.setProperty('CONG_BO_ID', id);
+    props.setProperty(khoaCongBo(bp, 'ID'), id);
+    moi = true;
   }
-  capNhatCongBo();
+  capNhatCongBo(bp.ma);
   const ss = SpreadsheetApp.openById(id);
   const s1 = ss.getSheetByName('Trang tính1') || ss.getSheetByName('Sheet1');
   if (s1 && ss.getSheets().length > 1) ss.deleteSheet(s1);
-  Logger.log('Sheet công bố: https://docs.google.com/spreadsheets/d/' + id + '/edit');
+  const link = 'https://docs.google.com/spreadsheets/d/' + id + '/edit';
+  // Bộ phận mới: ai có link được XEM (giống bảng Kỹ thuật đang công bố web), lưu link để bot gửi kèm
+  if (moi && bp.ma !== 'KT') {
+    try { DriveApp.getFileById(id).setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (err) { Logger.log('Chia sẻ lỗi: ' + err); }
+  }
+  if (!props.getProperty(khoaCongBo(bp, 'LINK')) && bp.ma !== 'KT') props.setProperty(khoaCongBo(bp, 'LINK'), link);
+  Logger.log('Bảng tồn đọng ' + bp.ten + ': ' + link);
+  return link;
+}
+
+/** Chạy một lần sau khi cập nhật code: tạo bảng tồn đọng cho CSKH, An ninh, VSMT, Cây xanh (bộ phận đã có thì chỉ ghi lại). */
+function taoBangCongBoCacBoPhan() {
+  BO_PHAN.slice(1).forEach(bp => taoBangCongBo(bp.ma));
 }
 
 /* ======================= LỆNH TELEGRAM ======================= */
@@ -1029,6 +1155,7 @@ const TRO_GIUP = [
   '🛠 <b>Lệnh cập nhật công việc kỹ thuật</b>',
   '',
   '<b>Tạo việc:</b> <code>/viec khu | vị trí | nội dung | mức | hạn | giao</code>',
+  'Việc của bộ phận khác: thêm tên bộ phận lên đầu, VD <code>/viec cskh | W1 | Gửi thông báo cắt nước</code> (kt, cskh, an, vsmt, cx).',
   'VD: <code>/viec W3 | Tầng tum | Tháo cửa tầng tum | cao | 10/12 | Thắng</code>',
   'Chỉ bắt buộc khu và nội dung: <code>/viec TT | Thay 3 bộ nguồn căn NP06</code>',
   'Khu: W1 W2 W3 W4, TT (thấp tầng), CT (cao tầng chung). Mức: khẩn / cao / thường.',
@@ -1041,8 +1168,8 @@ const TRO_GIUP = [
   '<code>/loai mã bảo hành</code> (bảo hành / bảo trì / vận hành)',
   '<code>/huy mã lý do</code>',
   '',
-  '<b>Xem:</b> <code>/ds</code> (việc đang mở) · <code>/ds W3</code> · <code>/xem mã</code> · <code>/toi</code>',
-  'Mã viết tắt được: <code>1208-003</code> hoặc <code>003</code> nếu không trùng.',
+  '<b>Xem:</b> <code>/ds</code> (mọi bộ phận) · <code>/ds kt</code> · <code>/ds cskh W1</code> · <code>/xem mã</code> · <code>/toi</code>',
+  'Mã viết tắt được: <code>1208-003</code>, <code>CSKH1217-001</code>, hoặc <code>003</code> nếu không trùng.',
   '',
   '<b>Từ điển nội bộ:</b> <code>/tu</code> (xem) · <code>/tu MSB = tủ điện tổng hạ thế</code> (thêm/sửa) · <code>/tu xoa MSB</code>'
 ];
@@ -1123,29 +1250,45 @@ function lenhDuyet(nd, lenh, ts) {
   return (lenh === 'duyet' ? '✅ Đã cấp quyền cho ' : '🔒 Đã khóa ') + e(r.hoTen || r.tenTG) + '.';
 }
 
-function lenhDs(ts) {
-  const khu = ts ? docKhu(ts) : '';
+/** /ds [bộ phận] [khu]. bpMacDinh: bộ phận khi tham số không ghi (nhắn tự nhiên "botcskh còn việc gì"). */
+function lenhDs(ts, bpMacDinh) {
+  const p = String(ts || '').trim().split(/\s+/).filter(Boolean);
+  let bp = bpMacDinh || null;
+  if (p.length && docBoPhan(p[0])) bp = docBoPhan(p.shift());
+  else if (p.length >= 2 && docBoPhan(p[0] + p[1])) { bp = docBoPhan(p[0] + p[1]); p.splice(0, 2); }
+  const khu = p.length ? (docKhu(p.join(' ')) || (khongDau(p.join('')).toUpperCase() === 'TOANDUAN' ? KHU_CHUNG : '')) : '';
   const bayGio = ngayGio(new Date()), nay = homNay();
-  const ds = docBang('Phiếu việc').filter(r => TT_MO.indexOf(r.trangThai) >= 0 && (!khu || r.khu === khu))
-    .sort((a, b) => (a.han || '9') < (b.han || '9') ? -1 : 1);
-  if (!ds.length) return '🎉 Không có việc đang mở' + (khu ? ' ở ' + e(khu) : '') + '.';
+  const ds = docBang('Phiếu việc').filter(r => r.ma && TT_MO.indexOf(r.trangThai) >= 0 && (!khu || r.khu === khu) && (!bp || bpCua(r).ma === bp.ma))
+    .sort((a, b) => (BO_PHAN.indexOf(bpCua(a)) - BO_PHAN.indexOf(bpCua(b))) || ((a.han || '9') < (b.han || '9') ? -1 : 1));
+  const nhan = (bp ? ' – ' + e(bp.ten) : '') + (khu ? ' – ' + e(khu) : '');
+  if (!ds.length) return '🎉 Không có việc đang mở' + (bp ? ' của ' + e(bp.ten) : '') + (khu ? ' ở ' + e(khu) : '') + '.';
   const qh = ds.filter(r => r.han && r.han < bayGio).length;
-  const dong = ds.slice(0, 40).map(r => {
+  const dong = [];
+  let bpTruoc = null;
+  ds.slice(0, 40).forEach(r => {
+    const b = bpCua(r);
+    if (!bp && b !== bpTruoc) {
+      const n = ds.filter(x => bpCua(x) === b).length;
+      dong.push('<b>' + e(b.ten) + ' (' + n + ')</b>');
+      bpTruoc = b;
+    }
     const conNgay = r.han ? ngayCach(nay, r.han.slice(0, 10)) : null;
     const icon = r.han && r.han < bayGio ? '🔴' : conNgay !== null && conNgay <= 2 ? '🟡' : '⚪️';
-    return icon + ' <code>' + e(r.ma.slice(4)) + '</code> ' + e(r.khu) + (r.viTri ? '·' + e(r.viTri.slice(0, 25)) : '') + ': ' + e(r.noiDung.slice(0, 60)) +
+    dong.push(icon + ' <code>' + e(maNgan(r.ma)) + '</code> ' + e(r.khu) + (r.viTri ? '·' + e(r.viTri.slice(0, 25)) : '') + ': ' + e(r.noiDung.slice(0, 60)) +
       ' – ' + (r.han ? (conNgay < 0 ? 'quá ' + (-conNgay) + 'n' : 'hạn ' + hienNgay(r.han.slice(0, 10)).slice(0, 5)) : 'chưa hạn') +
-      (r.giaoCho ? ' · ' + e(r.giaoCho) : '') + (r.trangThai === 'Chờ nhà thầu / vật tư' ? ' · ⏳NT' : r.trangThai === 'Đang xử lý' ? ' · 🔧' : '');
+      (r.giaoCho ? ' · ' + e(r.giaoCho) : '') + (r.trangThai === 'Chờ nhà thầu / vật tư' ? ' · ⏳NT' : r.trangThai === 'Đang xử lý' ? ' · 🔧' : ''));
   });
-  return '📋 <b>Việc đang mở' + (khu ? ' – ' + e(khu) : '') + ': ' + ds.length + '</b> (🔴 quá hạn ' + qh + ')\n' + dong.join('\n') +
-    (ds.length > 40 ? '\n… còn ' + (ds.length - 40) + ' việc' : '') + linkCongBo();
+  return '📋 <b>Việc đang mở' + nhan + ': ' + ds.length + '</b> (🔴 quá hạn ' + qh + ')\n' + dong.join('\n') +
+    (ds.length > 40 ? '\n… còn ' + (ds.length - 40) + ' việc' : '') + linkCongBo(bp || undefined);
 }
 
 function lenhViec(nd, ts, msg) {
   const p = ts.split(/\s*[|\n]\s*/).map(x => x.trim()).filter(Boolean);
+  const bp = p.length && docBoPhan(p[0]) && !docKhu(p[0]) ? docBoPhan(p.shift()) : BO_PHAN[0];
   if (p.length < 2) loi('Cú pháp: /viec khu | vị trí | nội dung | mức | hạn | giao\nVD: /viec W3 | Tầng tum | Tháo cửa tầng tum | cao | 10/12');
-  const khu = docKhu(p[0]) || loi('Không hiểu khu "' + p[0] + '". Dùng W1, W2, W3, W4, TT (thấp tầng) hoặc CT (cao tầng chung).');
-  const d = { khu: khu, nguon: 'Nội bộ KT' };
+  const khu = docKhu(p[0]) || (bp.ma !== 'KT' && /^(TDA|TOANDUAN|CHUNG|TATCA)$/i.test(khongDau(p[0]).replace(/\s/g, '')) ? KHU_CHUNG : '') ||
+    loi('Không hiểu khu "' + p[0] + '". Dùng W1, W2, W3, W4, TT (thấp tầng) hoặc CT (cao tầng chung)' + (bp.ma !== 'KT' ? ', TDA (toàn dự án)' : '') + '.');
+  const d = { khu: khu, boPhan: bp.ma };
   // Các ô sau khu: mức / hạn nhận ra theo mẫu; còn lại theo thứ tự vị trí → nội dung → giao.
   const conLai = [];
   p.slice(1).forEach(x => {
@@ -1158,7 +1301,7 @@ function lenhViec(nd, ts, msg) {
   d.heThong = doanHeThong(d.noiDung + ' ' + (d.viTri || ''));
   d.anhUrl = anhTuTelegram(msg, 'truoc');
   const ph = taoPhieuNoiBo(nd.ten, d, { imLang: true });
-  return '🆕 <b>' + e(ph.ma) + '</b> · ' + e(ph.muc) + '\n' + e(ph.khu) + (ph.viTri ? ' – ' + e(ph.viTri) : '') + ': ' + e(ph.noiDung) +
+  return '🆕 <b>' + e(ph.ma) + '</b> · ' + e(ph.muc) + (bp.ma === 'KT' ? '' : ' · ' + e(bp.ten)) + '\n' + e(ph.khu) + (ph.viTri ? ' – ' + e(ph.viTri) : '') + ': ' + e(ph.noiDung) +
     '\nHạn: ' + e(hienNgayGio(ph.han)) + ' · Giao: ' + e(ph.giaoCho || 'chưa giao') + ' · Người tạo: ' + e(nd.ten) +
     (d.anhUrl.length ? '\n📷 Đã lưu ' + d.anhUrl.length + ' ảnh' : '') + '\n<i>Trả lời tin này bằng /xong, /dang, /cho… để cập nhật.</i>';
 }
@@ -1167,8 +1310,9 @@ function lenhCapNhat(nd, lenh, trangThai, ts, msg) {
   // mã phiếu: mã đầy đủ ở đầu tham số > tin được trả lời > mã viết tắt ở đầu tham số
   const ds = docBang('Phiếu việc').filter(r => r.ma);
   let r = null, ma = '', ghi = ts;
-  const day = /^((?:KT)?\d{6}-\d{3}|\d{4}-\d{3})(?:\s+|$)([\s\S]*)$/i.exec(ts);
-  const mmTl = msg.reply_to_message && /KT\d{6}-\d{3}/.exec(String(msg.reply_to_message.text || msg.reply_to_message.caption || ''));
+  const tienTo = '(?:' + BO_PHAN.map(b => b.ma).join('|') + ')';
+  const day = new RegExp('^(' + tienTo + '?(?:\\d{6}|\\d{4})-\\d{3}|' + tienTo + '\\d{1,3})(?:\\s+|$)([\\s\\S]*)$', 'i').exec(ts);
+  const mmTl = msg.reply_to_message && RE_MA.exec(String(msg.reply_to_message.text || msg.reply_to_message.caption || ''));
   if (day) { ma = day[1]; ghi = day[2].trim(); r = timMaPhieu(ds, ma); }
   else if (mmTl) { ma = mmTl[0]; r = ds.find(x => x.ma === ma); }
   else {
@@ -1223,19 +1367,24 @@ function lenhTuDien(nd, ts) {
   return '📖 ' + (r ? 'Đã sửa' : 'Đã thêm') + ': <b>' + e(r ? r.tu : tu) + '</b> = ' + e(nghia) + '\nTừ giờ bot sẽ hiểu từ này.';
 }
 
-function timMaPhieu(ds, ma) {
+/** Tìm phiếu theo mã đầy đủ hoặc viết tắt (1208-003, 003, CSKH1217-001, CSKH003). bp: bộ phận ưu tiên khi mã ngắn trùng. */
+function timMaPhieu(ds, ma, bp) {
   ma = String(ma).toUpperCase().replace(/\s/g, '');
   const exact = ds.find(r => r.ma.toUpperCase() === ma || r.ma.toUpperCase() === 'KT' + ma);
   if (exact) return exact;
-  const duoi = ma.replace(/^KT/, '');
-  const khop = ds.filter(r => r.ma.toUpperCase().endsWith(duoi.indexOf('-') >= 0 ? duoi : '-' + ('00' + duoi).slice(-3)));
+  const m = /^([A-Z]*)(\d[\d-]*)$/.exec(ma);
+  if (!m) return null;
+  const pre = m[1], duoi = m[2];
+  const hau = duoi.indexOf('-') >= 0 ? duoi : '-' + ('00' + duoi).slice(-3);
+  let khop = ds.filter(r => r.ma.toUpperCase().endsWith(hau) && (!pre || bpTuMa(r.ma).ma === pre));
+  if (!pre && bp && khop.length > 1) { const k2 = khop.filter(r => bpCua(r).ma === bp.ma); if (k2.length) khop = k2; }
   const mo = khop.filter(r => TT_MO.indexOf(r.trangThai) >= 0);
   if (mo.length === 1) return mo[0];
   return khop.length === 1 ? khop[0] : null;
 }
 
 function chiTietPhieu(r) {
-  return '📄 <b>' + e(r.ma) + '</b> · ' + e(r.trangThai) + ' · ' + e(r.muc) + '\n' + e(r.khu) + (r.viTri ? ' – ' + e(r.viTri) : '') + ' · ' + e(r.heThong) +
+  return '📄 <b>' + e(r.ma) + '</b> · ' + e(r.trangThai) + ' · ' + e(r.muc) + (bpCua(r).ma === 'KT' ? '' : ' · ' + e(bpCua(r).ten)) + '\n' + e(r.khu) + (r.viTri ? ' – ' + e(r.viTri) : '') + ' · ' + e(r.heThong) +
     '\n' + e(r.noiDung) + '\nHạn: ' + e(hienNgayGio(r.han)) + ' · Giao: ' + e(r.giaoCho || 'chưa giao') + ' · Phân loại: ' + e(r.phanLoai) +
     '\nTạo: ' + e(hienNgayGio(r.taoLuc)) + ' · ' + e(r.nguoiTao) + (r.ketQua ? '\nKết quả/ghi chú: ' + e(r.ketQua) : '') +
     ((r.anhTruoc + r.anhSau) ? '\n📷 ' + (r.anhTruoc + '\n' + r.anhSau).split('\n').filter(Boolean).length + ' ảnh' : '') + linkTrang('phieu=' + r.ma);
@@ -1317,9 +1466,14 @@ function guiTelegram(chatId, text, replyTo, nut) {
   return 'đã trả lời';
 }
 
-function linkCongBo() {
-  const id = PropertiesService.getScriptProperties().getProperty('CONG_BO_LINK');
-  return id ? '\n<a href="' + e(id) + '">Bảng tồn đọng</a>' : '';
+/** Link bảng tồn đọng: của một bộ phận, hoặc (bỏ trống) mọi bộ phận đã có link. */
+function linkCongBo(bp) {
+  const props = PropertiesService.getScriptProperties();
+  const ds = (bp ? [bp] : BO_PHAN).map(b => ({ b: b, l: props.getProperty(khoaCongBo(b, 'LINK')) })).filter(x => x.l);
+  if (!ds.length) return '';
+  if (bp) return '\n<a href="' + e(ds[0].l) + '">Bảng tồn đọng' + (bp.ma === 'KT' ? '' : ' ' + e(bp.ten)) + '</a>';
+  if (ds.length === 1 && ds[0].b.ma === 'KT') return '\n<a href="' + e(ds[0].l) + '">Bảng tồn đọng</a>';
+  return '\nBảng tồn đọng: ' + ds.map(x => '<a href="' + e(x.l) + '">' + e(x.b.ma) + '</a>').join(' · ');
 }
 
 /** Chạy một lần sau khi có link trạm Cloudflare: đăng ký webhook có khóa bí mật. */
@@ -1401,21 +1555,30 @@ function tinTuNhien(msg, text) {
   const traLoiBot = msg.reply_to_message && msg.reply_to_message.from && msg.reply_to_message.from.is_bot &&
     (!botUser || String(msg.reply_to_message.from.username || '').toLowerCase() === botUser);
   const goiTen = re && re.test(text);
-  const moDau = /^(bot|kt)\b[\s,:.-]*/i.test(khongDau(text));
+  const tienTo = docTienTo(text);
+  const moDau = !!tienTo;
   const thoai = msg.voice || msg.audio || null;
   const coAnh = Array.isArray(msg.photo) && msg.photo.length > 0;
   const rieng = msg.chat.type === 'private';
   const ngheNgam = !rieng && !traLoiBot && !goiTen && !moDau && thoai && /^c[oó]$/i.test(String(cauHinh()['Bot nghe tin thoại trong nhóm'] || '').trim());
   if (!rieng && !traLoiBot && !goiTen && !moDau && !ngheNgam) return 'không gọi bot';
-  let t = text.replace(re || /$^/, ' ').replace(/^\s*(bot|kt)\b[\s,:.-]*/i, '').trim();
-  if (khongDau(text).match(/^(bot|kt)\b/i)) t = t.replace(/^(bot|kt)\b[\s,:.-]*/i, '').trim();
+  let t = (tienTo ? tienTo.con : text).replace(re || /$^/, ' ').trim();
+  { const t2 = docTienTo(t); if (!tienTo && t2) t = t2.con; }   // "@bot botcskh …"
+  // Bộ phận: theo tiền tố; không có thì theo mã phiếu của tin đang trả lời; còn lại là Kỹ thuật
+  const maTl = msg.reply_to_message ? RE_MA.exec(String(msg.reply_to_message.text || msg.reply_to_message.caption || '')) : null;
+  const tt2 = !tienTo && goiTen ? docTienTo(text.replace(re, ' ').trim()) : null;
+  const bp = tienTo ? tienTo.bp : tt2 ? tt2.bp : maTl ? bpTuMa(maTl[0]) : BO_PHAN[0];
+  t = cheSo(t);
   const tl = (x, nut) => guiTelegram(msg.chat.id, x, msg.message_id, nut);
   try {
     const nd = nguoiTelegram(msg.from, 'tn');
     if (ngheNgam && nd.trangThai !== 'Được phép') return 'không gọi bot';
     if (nd.moi && nd.trangThai !== 'Được phép') return tl(nd.thongBao);
     if (nd.trangThai !== 'Được phép') return tl('⛔ ' + e(nd.ten) + ' chưa được cấp quyền (ID <code>' + msg.from.id + '</code>). Nhờ Quản lý gõ <code>/duyet ' + msg.from.id + '</code>.');
-    if (!t && !coAnh && !thoai) return tl('Anh/chị cần ghi việc gì? Ví dụ: <i>bot đèn hành lang tầng 5 W3 hỏng, giao Thắng</i>. Có thể gửi tin thoại hoặc ảnh.');
+    if (!t && !coAnh && !thoai) return tl('Anh/chị cần ghi việc gì cho ' + e(bp.ten) + '? Ví dụ: <i>' + e(bp.goi) + ' ' +
+      (bp.ma === 'KT' ? 'đèn hành lang tầng 5 W3 hỏng, giao Thắng' : bp.ma === 'CSKH' ? 'cư dân W1 phản ánh tiếng ồn tầng 12, hạn mai' :
+        bp.ma === 'AN' ? 'kiểm tra xe đỗ sai chỗ hầm W2' : bp.ma === 'VSMT' ? 'phòng rác tầng 8 W3 có mùi, xử lý trong ngày' : 'cắt tỉa cây đường D1, thứ 6 xong') +
+      '</i>. Có thể gửi tin thoại hoặc ảnh.');
     // Tệp đính kèm cho AI: ảnh (cũng lưu lên Drive) và tin thoại (không lưu)
     const media = [];
     let anh = [];
@@ -1429,12 +1592,12 @@ function tinTuNhien(msg, text) {
       if (!b) return tl('⚠️ Không tải được tin thoại. Anh/chị gửi lại hoặc nhắn chữ giúp.');
       media.push({ mime: chuanMimeAmThanh(thoai.mime_type), data: Utilities.base64Encode(b.getBytes()) });
     }
-    const tlTin = msg.reply_to_message ? String(msg.reply_to_message.text || msg.reply_to_message.caption || '').slice(0, 600) : '';
+    const tlTin = msg.reply_to_message ? cheSo(String(msg.reply_to_message.text || msg.reply_to_message.caption || '').slice(0, 600)) : '';
     const nc = layNguCanh(msg.chat.id, msg.from.id);
-    const h = hieuTin(t, tlTin, { media: media, thoai: !!thoai, anh: coAnh, nguCanh: nc });
+    const h = hieuTin(t, tlTin, { media: media, thoai: !!thoai, anh: coAnh, nguCanh: nc, bp: bp });
     const loiNghe = thoai ? chu(h.chep_loi, 1000) : '';
     if (ngheNgam && !(h.viec || []).some(v => ['tao', 'cap_nhat', 'xem_ds', 'xem_phieu'].indexOf(v.hanh_dong) >= 0)) return 'thoại không phải việc';
-    const ctx = { ten: nd.ten, anh: anh, goc: t || loiNghe, chiAnh: coAnh && !t && !thoai };
+    const ctx = { ten: nd.ten, anh: anh, goc: t || loiNghe, chiAnh: coAnh && !t && !thoai, bp: bp.ma };
     const kq = thucHienNhieu(nd, h, ctx);
     const dau = thoai ? '🎤 <i>' + e(loiNghe || '(không nghe rõ)') + '</i>\n' : '';
     tl(dau + kq.text, kq.nut);
@@ -1473,26 +1636,31 @@ function ghiNguCanh(chatId, uid, tin, traLoi, ma) {
  *  opt: { media: [{mime, data}], thoai, anh, nguCanh } */
 function hieuTin(text, tinTraLoi, opt) {
   opt = opt || {};
+  const bp = opt.bp && opt.bp.ma ? opt.bp : boPhan(opt.bp || 'KT');
+  const laKT = bp.ma === 'KT';
   const props = PropertiesService.getScriptProperties();
   const key = props.getProperty('GEMINI_API_KEY');
   if (!key) loi('Chưa cài AI (thiếu GEMINI_API_KEY). Tạm thời dùng lệnh – gõ /hd.');
   const models = String(props.getProperty('GEMINI_MODEL') || 'gemini-flash-latest').split(',').map(x => x.trim()).filter(Boolean);
   const bayGio = ngayGio(new Date());
   const thu = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'][new Date(homNay() + 'T00:00:00Z').getUTCDay()];
-  const mo = docBang('Phiếu việc').filter(r => r.ma && TT_MO.indexOf(r.trangThai) >= 0)
+  const mo = docBang('Phiếu việc').filter(r => r.ma && TT_MO.indexOf(r.trangThai) >= 0 && bpCua(r).ma === bp.ma)
     .sort((a, b) => a.taoLuc < b.taoLuc ? 1 : -1).slice(0, 80)
     .map(r => r.ma + ' | ' + r.khu + ' | ' + (r.viTri || '-') + ' | ' + r.noiDung.slice(0, 90) + ' | giao: ' + (r.giaoCho || '-') +
       ' | hạn: ' + (r.han ? hienNgayGio(r.han) : '-') + ' | ' + r.trangThai);
-  const nv = docBang('Nhân viên').filter(r => r.ma && r.trangThai !== 'Nghỉ việc').map(r => r.ten);
+  const nv = nhanSuBoPhan(bp);
   let td = [];
   try { td = docBang('Từ điển').filter(r => r.tu && r.nghia).slice(0, 150).map(r => r.tu + ' = ' + r.nghia); } catch (err) { /* chưa có trang */ }
-  const nc = (opt.nguCanh || []).map(x => '[' + x.luc + '] Người: ' + (x.tin || '-') + '\n        Bot: ' + (x.bot || '-') + (x.ma && x.ma.length ? ' (mã: ' + x.ma.join(', ') + ')' : ''));
+  // chỉ giữ các lượt hội thoại không có mã, hoặc có mã cùng bộ phận ("việc đó" trong tin botcskh là việc CSKH)
+  const nc = (opt.nguCanh || []).filter(x => !(x.ma && x.ma.length) || x.ma.some(m => bpTuMa(m).ma === bp.ma)).map(x => '[' + x.luc + '] Người: ' + (x.tin || '-') + '\n        Bot: ' + (x.bot || '-') + (x.ma && x.ma.length ? ' (mã: ' + x.ma.join(', ') + ')' : ''));
   const prompt = [
-    'Bạn là trợ lý ghi sổ công việc của Phòng Kỹ thuật SUG (khu đô thị Ecogarden Huế: cao tầng West Sky W1–W4 và khu thấp tầng).',
+    laKT ? 'Bạn là trợ lý ghi sổ công việc của Phòng Kỹ thuật SUG (khu đô thị Ecogarden Huế: cao tầng West Sky W1–W4 và khu thấp tầng).'
+      : 'Bạn là trợ lý ghi sổ công việc tồn đọng của ' + bp.tenDai + ' – Ban quản lý SUG (khu đô thị Ecogarden Huế: cao tầng West Sky W1–W4 và khu thấp tầng). Việc của bộ phận này: ' + bp.moTa,
     'Đọc tin nhắn của nhân viên và trả về JSON đúng schema. Không bịa thông tin không có trong tin (hoặc trong ảnh/ghi âm kèm theo).',
     'Bây giờ: ' + bayGio + ' (' + thu + ').',
-    'Khu hợp lệ: ' + dsKhu().join(', ') + '. Tòa W1–W4 là cao tầng; cổng, đường, đèn đường, cảnh quan, căn biệt thự/liền kề (VD: NP06, CX33, BT1, IR2-39, CM1-65), đảo, quảng trường, tháp biểu tượng → "Thấp tầng"; việc chung nhiều tòa cao tầng → "Cao tầng chung". Không rõ khu thì để trống.',
-    'Trạng thái: ' + TT_PHIEU.join(' / ') + '. Mức: Khẩn / Cao / Thường. Phân loại: Bảo hành / Bảo trì / Vận hành.',
+    'Khu hợp lệ: ' + khuHopLe(bp).join(', ') + '. Tòa W1–W4 là cao tầng; cổng, đường, đèn đường, cảnh quan, căn biệt thự/liền kề (VD: NP06, CX33, BT1, IR2-39, CM1-65), đảo, quảng trường, tháp biểu tượng → "Thấp tầng"; việc chung nhiều tòa cao tầng → "Cao tầng chung".' +
+      (laKT ? '' : ' Việc không gắn tòa/khu nào (thông báo chung, hồ sơ, họp, việc cả khu đô thị) → "' + KHU_CHUNG + '".') + ' Không rõ khu thì để trống.',
+    'Trạng thái: ' + TT_PHIEU.join(' / ') + '. Mức: Khẩn / Cao / Thường.' + (laKT ? ' Phân loại: Bảo hành / Bảo trì / Vận hành.' : ' Bộ phận này không dùng phân loại: phan_loai để "".'),
     'Nhân viên: ' + (nv.join(', ') || '(chưa có)') + '.',
     td.length ? 'Từ điển nội bộ của đội (viết tắt / cách gọi riêng = nghĩa):\n' + td.join('\n') : '',
     '',
@@ -1507,7 +1675,9 @@ function hieuTin(text, tinTraLoi, opt) {
     '- Từ ngữ: "xong, đã thay, đã sửa, ok rồi, hoàn thành" → Hoàn thành; "đang làm, đang xử lý, đang kiểm tra" → Đang xử lý; "chờ vật tư/hàng/nhà thầu/hãng/bảo hành" → Chờ nhà thầu / vật tư; "hủy, không làm nữa, báo nhầm" → Hủy.',
     '- ket_qua: việc đã làm hoặc ghi chú (VD: "đã thay 3 bộ nguồn"). giao_cho: tên người được giao nếu tin nói ("giao Thắng", "Quốc làm").',
     '- han: đổi ngày tương đối (mai, thứ 6, cuối tuần, 15/12) thành "yyyy-MM-dd HH:mm", mặc định 17:00. Không nói hạn thì để trống.',
-    '- muc: "Khẩn" nếu có gấp, khẩn, nguy hiểm, cháy, chập, ngập, kẹt thang, mất điện/nước diện rộng; "Cao" nếu nói quan trọng/ưu tiên; còn lại để trống.',
+    laKT ? '- muc: "Khẩn" nếu có gấp, khẩn, nguy hiểm, cháy, chập, ngập, kẹt thang, mất điện/nước diện rộng; "Cao" nếu nói quan trọng/ưu tiên; còn lại để trống.'
+      : '- muc: "Khẩn" nếu có gấp, khẩn, nguy hiểm, cháy, ẩu đả, trộm cắp, người lạ đột nhập, cây đổ/gãy cành nguy hiểm, cư dân khiếu nại gay gắt; "Cao" nếu nói quan trọng/ưu tiên; còn lại để trống.',
+    '- Không chép họ tên, số điện thoại, số giấy tờ của cư dân vào noi_dung/ket_qua: chỉ ghi "cư dân căn …" hoặc "khách". Số đã che hiện là [SĐT], [CCCD] – không đưa vào.',
     '- Hỏi danh sách việc, việc tồn, việc quá hạn → "xem_ds" (khu nếu có). Hỏi chi tiết một việc → "xem_phieu".',
     '- Không hiểu, hoặc thiếu thông tin quan trọng → "khong_ro", kèm cau_hoi ngắn và lua_chon (2–5 phương án cụ thể).',
     '- Chào hỏi, chuyện không liên quan công việc → "khong_phai_viec" với tra_loi ngắn.',
@@ -1516,6 +1686,7 @@ function hieuTin(text, tinTraLoi, opt) {
     opt.thoai ? '- Tin nhắn là GHI ÂM giọng nói (tệp âm thanh đính kèm). Chép đúng lời nói vào chep_loi (tiếng Việt có dấu, sửa lỗi chính tả hiển nhiên, giữ từ chuyên môn), rồi hiểu nội dung lời nói như một tin chữ. Nghe không rõ thì "khong_ro".' : '- chep_loi để "".',
     opt.anh ? '- Có ẢNH hiện trường đính kèm. Nếu chữ trong tin không mô tả hư hỏng, hãy mô tả ngắn hư hỏng thấy trong ảnh vào noi_dung (khách quan, không đoán nguyên nhân). Không đoán khu/vị trí từ ảnh nếu không chắc chắn. Ảnh gửi kèm báo xong việc thì chỉ là ảnh nghiệm thu.' : '',
     '',
+    laKT ? '' : '(Hai ví dụ sau của Phòng Kỹ thuật, chỉ để minh họa định dạng JSON.)',
     'Ví dụ 1 – tin: "đèn hành lang tầng 5 W3 không sáng, giao Thắng, mai xong" →',
     '{"chep_loi":"","viec":[{"hanh_dong":"tao","ma_phieu":[],"chac_chan_phieu":false,"khu":"W3","vi_tri":"Hành lang tầng 5","noi_dung":"Đèn hành lang tầng 5 không sáng","muc":"","han":"<ngày mai> 17:00","giao_cho":"Thắng","trang_thai":"","ket_qua":"","sua_noi_dung":"","sua_vi_tri":"","sua_khu":"","trung_voi":""}],"tra_loi":"Tạo việc đèn hành lang tầng 5 W3, giao Thắng, hạn mai"}',
     'Ví dụ 2 – tin: "cổng E2 đi lại dây xong rồi, còn nguồn cổng Quốc Học thì đang chờ vật tư" (mỗi việc có đúng 1 việc khớp) →',
@@ -1581,7 +1752,7 @@ function thucHienNhieu(nd, h, ctx) {
       else them.push({ text: '(' + (i + 1) + '/' + ds.length + ') ' + kq.text, nut: kq.nut });
     } catch (err) { loiDs.push('⚠️ ' + e(chu(v.noi_dung || (v.ma_phieu || []).join(', ') || v.hanh_dong, 60)) + ': ' + e(String(err && err.message || err))); }
   });
-  if (uds.length) capNhatCongBo();
+  if (uds.length) capNhatCongBo(bpCuaDs(uds));
   const hieu = h.tra_loi ? '🤖 <i>' + e(h.tra_loi) + '</i>\n' : '';
   let text = hieu + (uds.length ? '📝 <b>Đã ghi ' + uds.length + '/' + ds.length + ' việc:</b>\n' + ghi.join('\n') : 'Chưa ghi việc nào.');
   if (them.length) text += '\n❓ ' + them.length + ' việc cần chọn thêm – xem tin bên dưới.';
@@ -1600,23 +1771,27 @@ function thucHienY(nd, y, ctx) {
   const hieu = y.tra_loi ? '🤖 <i>' + e(y.tra_loi) + '</i>\n' : '';
   const tuyChon = { imLang: true, khongCongBo: !!ctx.nhieu };
   const ctxDon = Object.assign({}, ctx, { nhieu: false });
+  const bp = boPhan(ctx.bp || 'KT');
+  const nhanBP = bp.ma === 'KT' ? '' : ' · ' + e(bp.ten);
 
-  if (hd === 'xem_ds') return { text: lenhDs(y.khu ? (docKhu(y.khu) || y.khu) : '') };
-  if (hd === 'khong_phai_viec') return { text: e(y.tra_loi || 'Tôi ghi công việc kỹ thuật. Nhắn kiểu: "đèn hành lang tầng 5 W3 hỏng" hoặc trả lời tin có mã phiếu bằng "xong rồi".') };
+  if (hd === 'xem_ds') return { text: lenhDs(y.khu ? (docKhu(y.khu) || (y.khu === KHU_CHUNG ? 'toàn dự án' : y.khu)) : '', bp) };
+  if (hd === 'khong_phai_viec') return { text: e(y.tra_loi || 'Tôi ghi công việc tồn đọng. Nhắn kiểu: "' + bp.goi + ' …" hoặc trả lời tin có mã phiếu bằng "xong rồi".') };
 
   if (hd === 'tao') {
     const noiDung = chu(y.noi_dung || ctx.goc, 2000);
-    const khu = y.khu ? (dsKhu().indexOf(y.khu) >= 0 ? y.khu : docKhu(y.khu)) : '';
-    if (!khu) return hoiChon(nd, y, ctx, 'khu', (noiDung.length >= 5 ? '"' + noiDung.slice(0, 120) + '" – ' : '') + 'Việc này ở khu nào?', dsKhu());
+    const khuDs = khuHopLe(bp);
+    const khu = y.khu ? (khuDs.indexOf(y.khu) >= 0 ? y.khu : docKhu(y.khu)) : '';
+    if (!khu) return hoiChon(nd, y, ctx, 'khu', (noiDung.length >= 5 ? '"' + noiDung.slice(0, 120) + '" – ' : '') + 'Việc này' + nhanBP.replace(' · ', ' của ') + ' ở khu nào?', khuDs);
     if (noiDung.length < 5) return { text: 'Anh/chị mô tả rõ hơn việc cần làm giúp tôi.' };
     // Nghi trùng: AI chỉ ra, hoặc trùng nguyên văn nội dung trong cùng khu
     if (!y.bo_trung) {
       const kk = x => khongDau(x).toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
       let tr = y.trung_voi ? timMaPhieu(ds, y.trung_voi) : null;
       if (tr && TT_MO.indexOf(tr.trangThai) < 0) tr = null;
-      if (!tr) tr = ds.find(r => TT_MO.indexOf(r.trangThai) >= 0 && r.khu === khu && kk(r.noiDung) === kk(noiDung)) || null;
+      if (tr && bpCua(tr).ma !== bp.ma) tr = null;
+      if (!tr) tr = ds.find(r => TT_MO.indexOf(r.trangThai) >= 0 && bpCua(r).ma === bp.ma && r.khu === khu && kk(r.noiDung) === kk(noiDung)) || null;
       if (tr) {
-        return hoiChon(nd, Object.assign({}, y, { khu: khu }), ctx, 'trung', 'Có vẻ trùng với việc đang mở:\n' + tr.ma.slice(4) + ' · ' + tr.khu +
+        return hoiChon(nd, Object.assign({}, y, { khu: khu }), ctx, 'trung', 'Có vẻ trùng với việc đang mở:\n' + maNgan(tr.ma) + ' · ' + tr.khu +
           (tr.viTri ? ' – ' + tr.viTri : '') + ': ' + tr.noiDung.slice(0, 140) + ' (' + tr.trangThai + ')\nVẫn tạo việc mới?',
           [tr.ma], ['👌 Đúng là việc này – không tạo'], true);
       }
@@ -1627,14 +1802,14 @@ function thucHienY(nd, y, ctx) {
         ['ok'], ['✅ Tạo việc này']);
     }
     const ph = taoPhieuNoiBo(nd.ten, { khu: khu, viTri: y.vi_tri, noiDung: noiDung, muc: chuanMuc(y.muc), han: chuanNgayGio(y.han) || '',
-      giaoCho: y.giao_cho, phanLoai: chuanLoai(y.phan_loai), heThong: doanHeThong(noiDung + ' ' + (y.vi_tri || '')), nguon: 'Nội bộ KT',
-      anhUrl: ctx.anh || [] }, tuyChon);
+      giaoCho: y.giao_cho, phanLoai: bp.ma === 'KT' ? chuanLoai(y.phan_loai) : '', heThong: bp.ma === 'KT' ? doanHeThong(noiDung + ' ' + (y.vi_tri || '')) : 'Khác',
+      nguon: bp.ma === 'KT' ? 'Nội bộ KT' : 'Ban quản lý', boPhan: bp.ma, anhUrl: ctx.anh || [] }, tuyChon);
     const udObj = { loai: 'tao', ma: ph.ma };
-    const dong = '🆕 <b>' + e(ph.ma.slice(4)) + '</b> ' + e(ph.khu) + (ph.viTri ? ' – ' + e(ph.viTri) : '') + ': ' + e(ph.noiDung.slice(0, 120)) +
+    const dong = '🆕 <b>' + e(maNgan(ph.ma)) + '</b>' + nhanBP + ' ' + e(ph.khu) + (ph.viTri ? ' – ' + e(ph.viTri) : '') + ': ' + e(ph.noiDung.slice(0, 120)) +
       ' · hạn ' + e(hienNgayGio(ph.han)) + (ph.giaoCho ? ' · ' + e(ph.giaoCho) : '');
     if (ctx.nhieu) return { text: dong, udObj: udObj, dong: dong, ma: [ph.ma] };
     const ud = luuTam('ud', udObj);
-    return { text: hieu + '🆕 <b>' + e(ph.ma) + '</b> · ' + e(ph.muc) + '\n' + e(ph.khu) + (ph.viTri ? ' – ' + e(ph.viTri) : '') + ': ' + e(ph.noiDung) +
+    return { text: hieu + '🆕 <b>' + e(ph.ma) + '</b> · ' + e(ph.muc) + nhanBP + '\n' + e(ph.khu) + (ph.viTri ? ' – ' + e(ph.viTri) : '') + ': ' + e(ph.noiDung) +
         '\nHạn: ' + e(hienNgayGio(ph.han)) + ' · Giao: ' + e(ph.giaoCho || 'chưa giao') + (ctx.anh && ctx.anh.length ? ' · 📷 ' + ctx.anh.length + ' ảnh' : '') +
         '\n<i>Trả lời tin này để cập nhật (VD: "xong rồi", "chờ vật tư", "giao Quốc").</i>',
       nut: [[{ text: '↩️ Hoàn tác', callback_data: 'u|' + ud }]], udObj: udObj, ma: [ph.ma] };
@@ -1642,17 +1817,17 @@ function thucHienY(nd, y, ctx) {
 
   if (hd === 'cap_nhat' || hd === 'xem_phieu') {
     const ung = [];
-    (y.ma_phieu || []).forEach(m => { const r = timMaPhieu(ds, m); if (r && ung.indexOf(r) < 0) ung.push(r); });
+    (y.ma_phieu || []).forEach(m => { const r = timMaPhieu(ds, m, bp); if (r && ung.indexOf(r) < 0) ung.push(r); });
     let r = null;
     if (ung.length === 1 && (y.chac_chan_phieu || hd === 'xem_phieu')) r = ung[0];
     if (!r && ung.length) {
       return hoiChon(nd, y, ctx, 'ma', 'Việc nào ạ?' + (ctx.nhieu && (y.trang_thai || y.ket_qua) ? ' (' + chu(y.trang_thai || y.ket_qua, 60) + ')' : ''),
-        ung.slice(0, 5).map(x => x.ma), ung.slice(0, 5).map(x => x.ma.slice(4) + ' · ' + x.khu + (x.viTri ? ' ' + x.viTri : '') + ': ' + x.noiDung), true);
+        ung.slice(0, 5).map(x => x.ma), ung.slice(0, 5).map(x => maNgan(x.ma) + ' · ' + x.khu + (x.viTri ? ' ' + x.viTri : '') + ': ' + x.noiDung), true);
     }
     if (!r) {
       return { text: hieu + 'Tôi chưa tìm thấy việc đang mở nào khớp' + (ctx.nhieu ? ' với "' + e(chu(y.vi_tri || y.ket_qua || y.noi_dung, 60)) + '"' : '') + '. Anh/chị muốn:', nut: [
         [{ text: '➕ Tạo việc mới với nội dung này', callback_data: 'c|' + luuTam('pc', { y: Object.assign({}, y, { hanh_dong: 'tao', noi_dung: y.noi_dung || y.sua_noi_dung || '' }), ctx: ctxDon, nd: nd, truong: '', gt: [] }) + '|x' }],
-        [{ text: '📋 Xem việc đang mở', callback_data: 'd|' }]] };
+        [{ text: '📋 Xem việc đang mở', callback_data: 'd|' + bp.ma }]] };
     }
     if (hd === 'xem_phieu') return { text: chiTietPhieu(r), ma: [r.ma] };
     const u = {};
@@ -1668,10 +1843,10 @@ function thucHienY(nd, y, ctx) {
     if (chuanLoai(y.phan_loai)) u.phanLoai = chuanLoai(y.phan_loai);
     if (chu(y.sua_noi_dung, 2000).length >= 3) u.noiDung = chu(y.sua_noi_dung, 2000);
     if (y.sua_vi_tri) u.viTri = chu(y.sua_vi_tri, 120);
-    if (y.sua_khu) { const k = dsKhu().indexOf(y.sua_khu) >= 0 ? y.sua_khu : docKhu(y.sua_khu); if (k) u.khu = k; }
+    if (y.sua_khu) { const k = khuHopLe(bpCua(r)).indexOf(y.sua_khu) >= 0 ? y.sua_khu : docKhu(y.sua_khu); if (k) u.khu = k; }
     if (ctx.anh && ctx.anh.length) u.anhSauUrl = ctx.anh;
     if (Object.keys(u).length === 0) {
-      return hoiChon(nd, y, ctx, 'trang_thai', 'Việc ' + r.ma.slice(4) + ' (' + r.noiDung.slice(0, 60) + ') cập nhật thế nào?', ['Hoàn thành', 'Đang xử lý', 'Chờ nhà thầu / vật tư', 'Hủy'], null, false, r.ma);
+      return hoiChon(nd, y, ctx, 'trang_thai', 'Việc ' + maNgan(r.ma) + ' (' + r.noiDung.slice(0, 60) + ') cập nhật thế nào?', ['Hoàn thành', 'Đang xử lý', 'Chờ nhà thầu / vật tư', 'Hủy'], null, false, r.ma);
     }
     const truoc = sach(r);
     const kq = capNhatPhieuNoiBo(nd.ten, r.ma, u, tuyChon);
@@ -1688,7 +1863,7 @@ function thucHienY(nd, y, ctx) {
     if (u.phanLoai) doi.push('Phân loại: ' + kq.phanLoai);
     if (gc) doi.push('Ghi chú: ' + gc);
     if (u.anhSauUrl) doi.push('📷 ' + u.anhSauUrl.length + ' ảnh');
-    const dong = (u.noiDung && icon === '✏️' ? '✏️' : icon) + ' <b>' + e(kq.ma.slice(4)) + '</b> ' + e(kq.khu) + (kq.viTri ? ' – ' + e(kq.viTri) : '') + ': ' +
+    const dong = (u.noiDung && icon === '✏️' ? '✏️' : icon) + ' <b>' + e(maNgan(kq.ma)) + '</b> ' + e(kq.khu) + (kq.viTri ? ' – ' + e(kq.viTri) : '') + ': ' +
       e(kq.noiDung.slice(0, 100)) + ' → ' + e(doi.join(' · '));
     if (ctx.nhieu) return { text: dong, udObj: udObj, dong: dong, ma: [r.ma] };
     const ud = luuTam('ud', udObj);
@@ -1702,7 +1877,7 @@ function thucHienY(nd, y, ctx) {
   if (y.cau_hoi && lc.length) return hoiChon(nd, y, ctx, 'tu_do', y.cau_hoi, lc);
   return { text: hieu + 'Tôi chưa rõ anh/chị muốn làm gì. Chọn giúp:', nut: [
     [{ text: '➕ Tạo việc mới', callback_data: 'c|' + luuTam('pc', { y: Object.assign({}, y, { hanh_dong: 'tao', noi_dung: y.noi_dung || ctx.goc }), ctx: ctxDon, nd: nd, truong: '', gt: [] }) + '|x' }],
-    [{ text: '📋 Xem việc đang mở', callback_data: 'd|' }, { text: '❓ Hướng dẫn', callback_data: 'h|' }]] };
+    [{ text: '📋 Xem việc đang mở', callback_data: 'd|' + bp.ma }, { text: '❓ Hướng dẫn', callback_data: 'h|' }]] };
 }
 
 /** Lưu trạng thái chờ chọn, trả {text, nut} có các nút lựa chọn. */
@@ -1728,7 +1903,7 @@ function xuLyNut(cb) {
   const boNut = () => goiTG('editMessageReplyMarkup', { chat_id: chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard: [] } });
   const gui = (t, nut) => guiTelegram(chat.id, t, msg.message_id, nut);
   try {
-    if (p[0] === 'd') { tra(); return gui(lenhDs('')); }
+    if (p[0] === 'd') { tra(); return gui(lenhDs('', p[1] ? boPhan(p[1]) : null)); }
     if (p[0] === 'h') { tra(); return gui(TRO_GIUP_TN.join('\n')); }
     if (p[0] === 'u') {
       const ud = layTam('ud', p[1]);
@@ -1755,7 +1930,7 @@ function xuLyNut(cb) {
           return gui('👌 Không tạo thêm.\n' + (r ? chiTietPhieu(r) : ''));
         }
         else if (pc.truong === 'tu_do') {
-          const h2 = hieuTin(pc.ctx.goc + '\n(Người gửi chọn: ' + v + ')', '', { nguCanh: layNguCanh(chat.id, cb.from.id) });
+          const h2 = hieuTin(pc.ctx.goc + '\n(Người gửi chọn: ' + v + ')', '', { nguCanh: layNguCanh(chat.id, cb.from.id), bp: pc.ctx.bp });
           const kq2 = thucHienNhieu(nd, h2, pc.ctx);
           gui(kq2.text, kq2.nut); (kq2.them || []).forEach(x => gui(x.text, x.nut));
           ghiNguCanh(chat.id, cb.from.id, '(chọn: ' + v + ')', kq2.text, kq2.ma);
@@ -1775,11 +1950,11 @@ function xuLyNut(cb) {
 function hoanTac(nd, ud) {
   if (ud.loai === 'nhom') {
     const kq = ud.ds.slice().reverse().map(x => { try { return hoanTac1(nd, x); } catch (err) { return '⚠️ ' + e(x.ma) + ': ' + e(err.message); } });
-    capNhatCongBo();
+    capNhatCongBo(bpCuaDs(ud.ds));
     return kq.reverse().join('\n');
   }
   const t = hoanTac1(nd, ud);
-  capNhatCongBo();
+  capNhatCongBo(bpTuMa(ud.ma).ma);
   return t;
 }
 function hoanTac1(nd, ud) {
@@ -1793,6 +1968,13 @@ function hoanTac1(nd, ud) {
   voiKhoa(() => ghiDong('Phiếu việc', r._r, o));
   ghiNhatKy(nd.ten, 'Hoàn tác', ud.ma + ' về trạng thái ' + o.trangThai);
   return '↩️ Đã đưa phiếu ' + e(ud.ma) + ' về như trước (' + e(o.trangThai) + ').';
+}
+
+/** Mã các bộ phận có phiếu trong danh sách thao tác [{ma}] (để chỉ ghi lại bảng tồn đọng của bộ phận đó). */
+function bpCuaDs(ds) {
+  const out = [];
+  (ds || []).forEach(x => { const m = bpTuMa(x && x.ma).ma; if (out.indexOf(m) < 0) out.push(m); });
+  return out;
 }
 
 function luuTam(loai, obj) {
@@ -1828,6 +2010,11 @@ function goiTG(method, payload) {
 const TRO_GIUP_TN = [
   '💬 <b>Nhắn tự nhiên cho bot</b>',
   'Trong nhóm: bắt đầu tin bằng <b>bot</b>, hoặc gọi @tên bot, hoặc <b>trả lời</b> vào tin của bot. Nhắn riêng với bot thì nhắn thẳng.',
+  '',
+  '🗂 <b>Chọn bộ phận bằng chữ đầu tin</b> (mỗi bộ phận một bảng tồn đọng riêng):',
+  '<b>botkt</b> (hoặc bot) Kỹ thuật · <b>botcskh</b> CSKH · <b>botan</b> An ninh · <b>botvsmt</b> Vệ sinh môi trường · <b>botcx</b> Cây xanh',
+  'VD: <i>botcskh cư dân W1 phản ánh tiếng ồn tầng 12, hạn mai</i> · <i>botcx tỉa cây đường D1 thứ 6 xong</i> · <i>botan còn việc gì?</i>',
+  'Trả lời vào tin có mã phiếu thì không cần ghi bộ phận. Không ghi tên, số điện thoại cư dân (bot tự che số điện thoại).',
   '',
   'Ví dụ:',
   '• <i>bot đèn hành lang tầng 5 W3 không sáng, giao Thắng, mai xong</i>',

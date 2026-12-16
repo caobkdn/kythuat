@@ -74,6 +74,30 @@ Telegram → trạm Cloudflare Worker `kythuat-telegram` (`worker/worker.js`, kh
 
 Hàm `taoBangCongBo` tạo một Google Sheet riêng (chỉ có nội dung công việc, không có dữ liệu cá nhân) và lưu ID vào `CONG_BO_ID`. Sheet tự ghi lại mỗi khi phiếu thay đổi và mỗi sáng 7h (trang CongViecTonDong + TongHop). Công bố lên web bằng tay: Tệp → Chia sẻ → Công bố lên web. Ghi link công bố vào thuộc tính `CONG_BO_LINK` để lệnh `/ds` kèm link.
 
+### Nhiều bộ phận trong một bot (từ 17/12/2026)
+
+Bot ghi việc tồn đọng cho 5 bộ phận. Chữ đầu tin chọn bộ phận:
+
+| Gõ đầu tin | Bộ phận | Mã phiếu |
+|---|---|---|
+| `botkt`, `bot`, `kt` | Kỹ thuật (như cũ) | `KT261217-001` (ngắn `1217-001`) |
+| `botcskh` | CSKH | `CSKH261217-001` (ngắn `CSKH1217-001`) |
+| `botan` (hoặc `bot an ninh`) | An ninh | `AN261217-001` |
+| `botvsmt` | Vệ sinh môi trường | `VSMT261217-001` |
+| `botcx` (nhận cả `bocx`) | Cây xanh | `CX261217-001` |
+
+- Một nguồn dữ liệu: mọi việc nằm trong trang tính **Phiếu việc**, cột cuối **Bộ phận**. Phiếu cũ để trống cột này được tính là Kỹ thuật.
+- Trả lời vào tin có mã phiếu thì không cần ghi bộ phận. AI chỉ thấy việc đang mở của đúng bộ phận được gọi.
+- Bộ phận ngoài Kỹ thuật có thêm khu **Toàn dự án** cho việc không gắn tòa nào.
+- Lệnh: `/viec cskh | W1 | nội dung…`, `/ds` (mọi bộ phận, chia nhóm), `/ds cskh`, `/ds an W2`, `/xong CSKH1217-001 …`.
+- Mỗi bộ phận có **bảng tồn đọng riêng** (thuộc tính `CONG_BO_ID_<mã>`, `CONG_BO_LINK_<mã>`; Kỹ thuật vẫn là `CONG_BO_ID`, `CONG_BO_LINK`). Bảng chỉ ghi lại khi việc của bộ phận đó thay đổi, và mỗi sáng.
+- Tin nhắc 7h: phần Kỹ thuật như cũ, sau đó mỗi bộ phận đang có việc mở một mục (số việc mở, việc quá hạn).
+- Tên người phụ trách để AI giao việc: Cấu hình → `Nhân sự CSKH`, `Nhân sự An ninh`, `Nhân sự Vệ sinh môi trường`, `Nhân sự Cây xanh` (ghi cách nhau bằng dấu phẩy).
+- Bot tự che số điện thoại và số CCCD 12 chữ số trước khi gửi tin cho AI.
+- Trang web vẫn chỉ hiện phiếu của Kỹ thuật.
+
+**Nâng cấp từ bản cũ:** dán `Code.gs` mới (điền lại `SHEET_ID`) → chạy `caiDat` (thêm cột Bộ phận và các dòng Cấu hình mới, không xóa dữ liệu) → chạy `taoBangCongBoCacBoPhan` (tạo 4 bảng tồn đọng, đặt "ai có link được xem", link ghi trong Nhật ký thực thi) → Triển khai → Quản lý triển khai → ✏️ → Phiên bản mới.
+
 ### Bật GitHub Pages
 
 Settings → Pages → Deploy from a branch → `main`, thư mục `/ (root)`. Link: `https://caobkdn.github.io/kythuat/`. Trên điện thoại, bấm “Thêm vào màn hình chính” để dùng như app.
@@ -89,7 +113,7 @@ Settings → Pages → Deploy from a branch → `main`, thư mục `/ (root)`. L
 - **Ca qua đêm** (Ca 3 22:00–06:00) chấm công vào **ngày bắt đầu ca**.
 - Phiếu: Mới → Đã giao → Đang xử lý → Chờ nhà thầu / vật tư → Hoàn thành / Hủy. Hoàn thành hoặc Hủy bắt buộc ghi kết quả/lý do.
 - Phân loại phiếu dùng để tách việc **bảo hành** (đẩy nhà thầu/CĐT), **bảo trì** (quỹ bảo trì/CĐT ứng trước theo quy trình) và **vận hành** (phí quản lý). Phiếu “Chưa xác định” hiện ở Tổng quan để xử lý.
-- Mã phiếu `KTyyMMdd-nnn`. Mã nhân viên tự cấp `KT001…`.
+- Mã phiếu `<bộ phận>yyMMdd-nnn` (KT, CSKH, AN, VSMT, CX). Mã nhân viên tự cấp `KT001…`.
 
 ## Bảo mật và dữ liệu cá nhân
 
